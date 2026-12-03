@@ -5,8 +5,9 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+BACKEND_DIR = Path(__file__).resolve().parent.parent
 # backend/.env, resolved from this file so it loads no matter which folder the app starts from.
-ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+ENV_FILE = BACKEND_DIR / ".env"
 
 
 class Settings(BaseSettings):
@@ -17,6 +18,16 @@ class Settings(BaseSettings):
     app_name: str = "BVS Contact Centre API"
     app_env: str = "local"
     log_level: str = "INFO"
+
+    aws_region: str = "us-east-1"
+
+    # PostgreSQL on RDS. The username and password are never configured here:
+    # they are read from AWS Secrets Manager (db_secret_id) at connection time.
+    db_host: str = ""
+    db_port: int = 5432
+    db_name: str = "bvs_demo"
+    db_secret_id: str = ""
+    db_ssl_root_cert: Path = BACKEND_DIR / "certs" / "rds-global-bundle.pem"
 
 
 @lru_cache
