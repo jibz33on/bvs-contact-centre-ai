@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Deploy or update the app on the Lightsail server. Run from the repo root:  ./deploy/deploy.sh
+# First time only: create .env (SITE_ADDRESS) and backend/.env (chmod 600), see docker-compose.yml.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+for file in .env backend/.env; do
+  if [[ ! -f "$file" ]]; then
+    echo "Missing $file - see the comments at the top of docker-compose.yml" >&2
+    exit 1
+  fi
+done
+chmod 600 backend/.env  # holds the AWS access key: owner-only
+
+git pull --ff-only
+docker compose up -d --build
+docker image prune -f >/dev/null
+
+site=$(grep -E '^SITE_ADDRESS=' .env | cut -d= -f2)
+echo "Waiting for https://${site}/api/health ..."
+for _ in $(seq 1 30); do
+  if curl -fsS "https://${site}/api/health" >/dev/null 2>&1; then
+    echo "Live:  https://${site}"
+    curl -sS "https://${site}/api/ready"; echo
+    exit 0
+  fi
+  sleep 2
+done
+echo "Health check did not pass yet. Check: docker compose logs --tail 50" >&2
+exit 1

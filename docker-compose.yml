@@ -1,0 +1,33 @@
+# Production stack on the Lightsail server: Caddy (HTTPS + React site) in front of FastAPI.
+# Needs two files on the server (never committed):
+#   .env          -> SITE_ADDRESS=<static-ip-with-dashes>.sslip.io
+#   backend/.env  -> backend settings + the bvs-demo-app AWS access key (see backend/.env.example)
+services:
+  backend:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      APP_ENV: prod
+      CLOUDWATCH_ENABLED: "true"
+    expose:
+      - "8000"
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

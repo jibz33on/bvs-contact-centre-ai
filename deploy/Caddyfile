@@ -1,0 +1,23 @@
+# SITE_ADDRESS is the public hostname, e.g. 44-12-3-4.sslip.io.
+# Caddy gets and renews the HTTPS certificate for it automatically.
+{$SITE_ADDRESS} {
+	encode gzip
+
+	# API calls go to FastAPI; everything else is the React app.
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
