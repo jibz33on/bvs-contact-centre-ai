@@ -7,14 +7,10 @@ const API_TARGET = process.env.VITE_API_TARGET ?? 'http://127.0.0.1:8000'
 export default defineConfig({
   plugins: [react()],
   server: {
-    // In development, the browser calls /api/... and Vite forwards it to FastAPI.
-    // This avoids CORS setup and keeps the frontend unaware of the backend's address.
+    // In development, the browser calls /api/... and Vite forwards it unchanged to FastAPI,
+    // which serves all routes under /api. Same paths in dev and production, no CORS setup.
     proxy: {
-      '/api': {
-        target: API_TARGET,
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, ''),
-      },
+      '/api': { target: API_TARGET, changeOrigin: true },
     },
   },
 })

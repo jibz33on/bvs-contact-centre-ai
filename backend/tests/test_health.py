@@ -10,7 +10,7 @@ def test_health_returns_200_and_ok_status() -> None:
     client = TestClient(app)
 
     # Act
-    response = client.get("/health")
+    response = client.get("/api/health")
 
     # Assert
     assert response.status_code == 200

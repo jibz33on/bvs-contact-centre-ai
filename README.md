@@ -19,8 +19,8 @@ Full design, decisions and trade-offs: **[docs/DESIGN.md](docs/DESIGN.md)**
 ## Repository layout
 
 ```
-frontend/      React + Vite (customer chat, staff console, dashboard)   — coming next
-backend/       FastAPI (agent, tickets, documents, metrics)             — coming next
+frontend/      React + Vite (customer chat, staff console, dashboard)   — skeleton
+backend/       FastAPI (agent, tickets, documents, metrics)             — skeleton
 infra/aws/     IAM policy and CloudWatch dashboard definitions
 docs/          Design document
 ```
@@ -29,11 +29,11 @@ docs/          Design document
 
 - [x] Design agreed
 - [x] AWS: RDS PostgreSQL, least-privilege app IAM user, CloudWatch log group + dashboard, S3 public-access block
-- [ ] Backend skeleton
-- [ ] Frontend skeleton
+- [x] Backend skeleton (FastAPI, `GET /api/health`)
+- [x] Frontend skeleton (React page showing backend health)
 - [ ] Agent, tickets, documents, dashboard
 - [ ] Deployment
 
 ## Security
 
-Secrets live only in local `.env` files (git-ignored) or server environment variables. See `.env.example` for the expected settings.
+Secrets live only in local `.env` files (git-ignored) or server environment variables. See [`backend/.env.example`](backend/.env.example) for the expected settings; new ones are added there as each feature lands.
