@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     # Private S3 bucket for uploaded customer documents.
     s3_document_bucket: str = ""
 
+    # Amazon Bedrock models (Converse API). The fallback is used when the primary is throttled
+    # or unavailable; Nova Pro allows only 13 requests/minute on this account.
+    bedrock_model_primary: str = "amazon.nova-pro-v1:0"
+    bedrock_model_fallback: str = "amazon.nova-lite-v1:0"
+
 
 @lru_cache
 def get_settings() -> Settings:
