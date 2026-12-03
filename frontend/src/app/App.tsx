@@ -20,6 +20,7 @@ export function App() {
           <Route path="tickets" element={<TicketsPage />} />
           <Route path="tickets/:id" element={<TicketPage />} />
           <Route path="documents" element={<DocumentsPage />} />
+          <Route path="documents/:docId" element={<DocumentsPage />} />
           <Route path="how-it-works" element={<HowItWorksPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

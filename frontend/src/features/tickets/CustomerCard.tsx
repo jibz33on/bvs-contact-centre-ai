@@ -10,7 +10,7 @@ export function CustomerCard({ ticket, application }: { ticket: Ticket; applicat
       </Card>
     )
   }
-  const rows: Array<[string, string | undefined]> = [
+  const rows: Array<[string, string | null | undefined]> = [
     ['Name', application.name],
     ['Reference', application.ref],
     ['Service', application.service],

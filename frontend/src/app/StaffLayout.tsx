@@ -1,7 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { useCase } from '../store/caseContext'
+import { documentsNeedingReview } from '../store/documentSelectors'
 import { needsAction } from '../store/selectors'
+import { useToday } from '../store/useToday'
 import { Icon, type IconName } from '../ui/Icon'
 
 const LINKS: ReadonlyArray<{ to: string; label: string; icon: IconName }> = [
@@ -13,7 +15,11 @@ const LINKS: ReadonlyArray<{ to: string; label: string; icon: IconName }> = [
 
 export function StaffLayout() {
   const { state, dispatch } = useCase()
-  const openCount = state.tickets.filter(needsAction).length
+  const today = useToday()
+  const counts: Record<string, number> = useMemo(
+    () => ({ tickets: state.tickets.filter(needsAction).length, documents: documentsNeedingReview(state, today) }),
+    [state, today],
+  )
 
   // Being on a staff page means the new activity has been seen.
   useEffect(() => {
@@ -27,7 +33,7 @@ export function StaffLayout() {
           <NavLink key={link.to} to={link.to}>
             <Icon name={link.icon} />
             <span>{link.label}</span>
-            {link.to === 'tickets' && openCount > 0 && <span className="count">{openCount}</span>}
+            {counts[link.to] > 0 && <span className="count">{counts[link.to]}</span>}
           </NavLink>
         ))}
       </nav>

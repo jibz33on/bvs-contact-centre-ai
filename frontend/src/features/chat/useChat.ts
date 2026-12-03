@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { respond } from '../../lib/assistant'
+import { receiveUploads } from '../../lib/uploads'
 import { clockTime, newId } from '../../lib/clock'
 import { useCase } from '../../store/caseContext'
 import { allApplications } from '../../store/selectors'
@@ -33,8 +34,31 @@ export function useChat() {
     [state, dispatch],
   )
 
+  const upload = useCallback(
+    (sampleIds: string[]) => {
+      const now = clockTime()
+      const result = receiveUploads({
+        sampleIds,
+        memory: state.chat.memory,
+        applications: allApplications(state),
+        tickets: state.tickets,
+        now,
+        today: new Date(),
+        newId,
+      })
+      dispatch({
+        type: 'chatUpload',
+        customer: { id: newId(), from: 'customer', text: result.customerText, at: now },
+        reply: { id: newId(), from: 'ai', text: result.reply, at: now },
+        chips: result.chips,
+      })
+      result.actions.forEach(dispatch)
+    },
+    [state, dispatch],
+  )
+
   const markRead = useCallback(() => dispatch({ type: 'chatOpened' }), [dispatch])
 
   const ticket = state.tickets.find((t) => t.id === state.chat.memory.ticketId)
-  return { chat: state.chat, ticket, send, markRead }
+  return { chat: state.chat, ticket, send, upload, markRead }
 }

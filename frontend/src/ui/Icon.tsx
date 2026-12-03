@@ -16,6 +16,10 @@ const PATHS = {
   arrow: 'M5 12h14 M13 6l6 6-6 6',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M20 20l-4-4',
   back: 'M19 12H5 M11 6l-6 6 6 6',
+  passport: 'M6 3h12v18H6z M12 8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M9 17h6',
+  idCard: 'M3 6h18v12H3z M8 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z M13 10h5 M13 14h4',
+  check: 'M5 12l5 5 9-10',
+  cross: 'M6 6l12 12 M18 6L6 18',
 } as const
 
 export type IconName = keyof typeof PATHS

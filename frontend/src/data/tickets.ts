@@ -16,7 +16,6 @@ export const SEED_TICKETS: readonly Ticket[] = [
     due: '—',
     nextAction: 'None · confirmed by AI',
     confidence: 0.94,
-    documentId: 'd-visa',
     reason: 'Customer asked to move an appointment and a slot was free, so the AI booked it with no staff needed.',
     rule: 'Reschedule with free slot → handle automatically',
     conversation: [
@@ -43,7 +42,6 @@ export const SEED_TICKETS: readonly Ticket[] = [
     due: 'in 3 h 10 m',
     nextAction: 'Request a valid passport',
     confidence: 0.99,
-    documentId: 'd-exp',
     reason: 'The uploaded passport failed the expiry check, so the application cannot continue.',
     rule: 'Rejected document → Documents team, medium',
     conversation: [
@@ -131,7 +129,6 @@ export const SEED_TICKETS: readonly Ticket[] = [
     due: '—',
     nextAction: 'None',
     confidence: 0.97,
-    documentId: 'd-eid',
     reason: 'General question answered from the FAQ; customer confirmed it helped.',
     rule: 'FAQ match above 90% → answer automatically',
     conversation: [

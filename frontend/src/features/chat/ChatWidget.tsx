@@ -10,7 +10,7 @@ import { useChat } from './useChat'
 const STARTER_CHIPS: Chip[] = [SAMPLE_CHIPS.aisha, SAMPLE_CHIPS.status, SAMPLE_CHIPS.reschedule, SAMPLE_CHIPS.fees]
 
 export function ChatWidget({ onClose }: { onClose: () => void }) {
-  const { chat, ticket, send, markRead } = useChat()
+  const { chat, ticket, send, upload, markRead } = useChat()
   const [draft, setDraft] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
@@ -33,6 +33,7 @@ export function ChatWidget({ onClose }: { onClose: () => void }) {
 
   function pickChip(chip: Chip) {
     if (chip.to) navigate(chip.to)
+    else if (chip.upload) upload(chip.upload)
     else if (chip.say) send(chip.say)
   }
 
@@ -62,6 +63,7 @@ export function ChatWidget({ onClose }: { onClose: () => void }) {
           {chips.map((chip) => (
             <button key={chip.label} type="button" onClick={() => pickChip(chip)}>
               {chip.label}
+              {chip.upload && <Icon name="upload" size={14} />}
               {chip.to && <Icon name="arrow" size={14} />}
             </button>
           ))}

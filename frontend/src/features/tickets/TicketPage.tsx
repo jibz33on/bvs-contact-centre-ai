@@ -7,6 +7,7 @@ import { Icon } from '../../ui/Icon'
 import { PageHeader } from '../../ui/PageHeader'
 import { PriorityPill, StatusPill } from '../../ui/Pill'
 import { RichText } from '../../ui/RichText'
+import { CaseDocuments } from './CaseDocuments'
 import { CustomerCard } from './CustomerCard'
 import { NextAction } from './NextAction'
 import { ReplyBox } from './ReplyBox'
@@ -76,6 +77,7 @@ export function TicketPage() {
             <TicketActions ticket={ticket} />
           </Card>
           <CustomerCard ticket={ticket} application={application} />
+          <CaseDocuments ticket={ticket} />
           <Card title="Automation timeline">
             <ol className="timeline">
               {ticket.timeline.map((entry, i) => (

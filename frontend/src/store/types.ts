@@ -14,7 +14,8 @@ export interface Application {
   status: string
   /** Index into APPLICATION_STEPS. */
   step: number
-  blocker?: string
+  /** What the application is waiting for. null once it has been received. */
+  blocker?: string | null
   email: string
   phone: string
   appointment?: string
@@ -57,7 +58,40 @@ export interface Ticket {
   timeline: TimelineEntry[]
   /** Suggested reply content, one sentence per item. Staff pick the tone. */
   replyBody?: string[]
-  documentId?: string
+}
+
+export type DocumentType = 'Passport' | 'Visa copy' | 'Emirates ID'
+
+export type FieldKey = 'name' | 'documentNumber' | 'passportNumber' | 'nationality' | 'dateOfBirth' | 'expiry' | 'visaType'
+
+/** One value read from a document. value is null when it could not be read. */
+export interface ExtractedField {
+  value: string | null
+  confidence: number
+}
+
+/** What OCR returns for one document. Dates are ISO (YYYY-MM-DD). */
+export interface ExtractedDocument {
+  type: DocumentType
+  typeConfidence: number
+  fields: Partial<Record<FieldKey, ExtractedField>>
+  /** The two machine-readable lines at the bottom of a passport. */
+  mrz?: [string, string]
+}
+
+export type DocumentDecision = 'approved' | 'replacement-requested'
+
+/** A document a customer sent. The scan itself comes from the sample fixtures. */
+export interface StoredDocument {
+  id: string
+  sampleId: string
+  customer: string
+  ref?: string
+  fileName: string
+  receivedAt: string
+  source: 'Chat' | 'Web upload'
+  ticketId?: string
+  decision?: DocumentDecision
 }
 
 /** Something the automation did, shown as live activity and the "new" badge. */
@@ -73,6 +107,8 @@ export interface Chip {
   label: string
   say?: string
   to?: string
+  /** Sample document ids to upload when tapped. */
+  upload?: string[]
 }
 
 export interface ChatMessage {
@@ -111,6 +147,7 @@ export interface CaseState {
   /** Changes the demo made to applications, e.g. a moved appointment. */
   applicationChanges: Record<string, Partial<Application>>
   chat: ChatState
+  documents: StoredDocument[]
   events: ActivityEvent[]
   /** How many events staff have already seen (drives the "N new" badge). */
   seenEvents: number
@@ -128,3 +165,6 @@ export type CaseAction =
   | { type: 'applicationUpdated'; ref: string; changes: Partial<Application> }
   | { type: 'chatTurn'; customer: ChatMessage; reply: ChatMessage; chips: Chip[]; memory: ChatMemory }
   | { type: 'chatOpened' }
+  | { type: 'chatUpload'; customer: ChatMessage; reply: ChatMessage; chips: Chip[] }
+  | { type: 'documentsReceived'; documents: StoredDocument[] }
+  | { type: 'documentDecided'; id: string; decision: DocumentDecision; at: string; messageId: string; chatNote?: string }

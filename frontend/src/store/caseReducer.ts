@@ -1,9 +1,10 @@
 // The one place where demo state changes. Pure: same input, same output, no mutation.
+import { SEED_DOCUMENTS } from '../data/documents'
 import { SEED_TICKETS } from '../data/tickets'
 import type { CaseAction, CaseState, ChatMessage, ChatState, Ticket } from './types'
 
 /** Bump when CaseState changes shape, so old saved data is ignored. */
-export const STATE_VERSION = 2
+export const STATE_VERSION = 3
 
 const EMPTY_CHAT: ChatState = { messages: [], chips: [], memory: { misunderstood: 0 }, unreadReplies: 0 }
 
@@ -13,6 +14,7 @@ export function createInitialState(): CaseState {
     tickets: [...SEED_TICKETS],
     applicationChanges: {},
     chat: EMPTY_CHAT,
+    documents: [...SEED_DOCUMENTS],
     events: [],
     seenEvents: 0,
   }
@@ -58,6 +60,16 @@ function resolve(state: CaseState, action: Extract<CaseAction, { type: 'ticketRe
   if (updated === state || !isChatTicket(state, action.id)) return updated
   const text = `Ticket #${action.id} has been resolved. If you still need help, just send a message.`
   return addToChat(updated, { id: action.messageId, from: 'system', text, at: action.at })
+}
+
+function decideDocument(state: CaseState, action: Extract<CaseAction, { type: 'documentDecided' }>): CaseState {
+  const doc = state.documents.find((d) => d.id === action.id)
+  if (!doc) return state
+  const documents = state.documents.map((d) => (d.id === action.id ? { ...d, decision: action.decision } : d))
+  const updated = { ...state, documents }
+  const isThisChat = doc.ref !== undefined && doc.ref === state.chat.memory.ref
+  if (!action.chatNote || !isThisChat) return updated
+  return addToChat(updated, { id: action.messageId, from: 'system', text: action.chatNote, at: action.at }, 1)
 }
 
 export function caseReducer(state: CaseState, action: CaseAction): CaseState {
@@ -107,6 +119,21 @@ export function caseReducer(state: CaseState, action: CaseAction): CaseState {
           memory: action.memory,
         },
       }
+
+    case 'chatUpload':
+      return {
+        ...state,
+        chat: { ...state.chat, messages: [...state.chat.messages, action.customer, action.reply], chips: action.chips },
+      }
+
+    case 'documentsReceived': {
+      const known = new Set(state.documents.map((d) => d.id))
+      const fresh = action.documents.filter((d) => !known.has(d.id))
+      return fresh.length ? { ...state, documents: [...fresh, ...state.documents] } : state
+    }
+
+    case 'documentDecided':
+      return decideDocument(state, action)
 
     case 'chatOpened':
       return state.chat.unreadReplies === 0 ? state : { ...state, chat: { ...state.chat, unreadReplies: 0 } }

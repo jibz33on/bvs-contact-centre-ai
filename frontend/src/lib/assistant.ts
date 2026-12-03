@@ -6,6 +6,7 @@ import { createChatTicket, replyWithin } from './chatTickets'
 import { matchFaq } from './faq'
 import { resolveIdentity, type Identity } from './identity'
 import type { TriageReason } from './triage'
+import { blockerUploadChip, uploadChips } from './uploads'
 import { INTENT_LABELS, understand, type Intent, type Understanding } from './understand'
 
 export interface TurnContext {
@@ -119,9 +120,7 @@ function handle(ctx: TurnContext, u: Understanding, intent: Intent | 'urgent-tra
     case 'details':
       return u.urgent ? escalateFor('urgent-travel') : statusAnswer(memory, app!)
     case 'missing-documents':
-      return app!.blocker
-        ? answer(`For **${app!.ref}** we still need your **${app!.blocker}**. Please send it so we can continue.`)
-        : answer(`Good news: nothing is missing for **${app!.ref}**.`, [SAMPLE_CHIPS.status])
+      return missingAnswer(app!)
     case 'reschedule':
       return offerSlots(memory, app!)
     case 'faq':
@@ -135,10 +134,19 @@ function handle(ctx: TurnContext, u: Understanding, intent: Intent | 'urgent-tra
   }
 }
 
+function missingAnswer(app: Application): Answer {
+  const uploads = uploadChips(app.ref)
+  const sendHere = uploads.length ? " Send it here and I'll check it straight away:" : ' Please send it so we can continue.'
+  if (app.blocker) return answer(`For **${app.ref}** we still need your **${app.blocker}**.${sendHere}`, uploads)
+  const extra = uploads.length ? ' You can still send a document here:' : ''
+  return answer(`Good news: nothing is missing for **${app.ref}**.${extra}`, uploads.length ? uploads : [SAMPLE_CHIPS.status])
+}
+
 function statusAnswer(memory: ChatMemory, app: Application): Answer {
   const head = `${thanks(memory)}Your ${app.service.toLowerCase()} application **${app.ref}** is **${app.status}**`
   if (app.blocker) {
     return answer(`${head}, but it is waiting for your **${app.blocker}**.`, [
+      ...blockerUploadChip(app),
       { label: 'This is taking too long', say: 'This is taking too long, it has been 2 weeks!' },
     ])
   }
@@ -191,9 +199,11 @@ function escalate(ctx: TurnContext, u: Understanding, reason: TriageReason, memo
     now: ctx.now,
     newId: ctx.newId,
   })
-  return answer(escalationReply(reason, ticket, memory, app), [
-    { label: `See ticket #${ticket.id} in the staff console`, to: `/staff/tickets/${ticket.id}` },
-  ], { actions, memory: { ...memory, ticketId: ticket.id } })
+  return answer(
+    escalationReply(reason, ticket, memory, app),
+    [...blockerUploadChip(app), { label: `See ticket #${ticket.id} in the staff console`, to: `/staff/tickets/${ticket.id}` }],
+    { actions, memory: { ...memory, ticketId: ticket.id } },
+  )
 }
 
 function escalationReply(reason: TriageReason, ticket: Ticket, memory: ChatMemory, app?: Application): string {
@@ -203,7 +213,7 @@ function escalationReply(reason: TriageReason, ticket: Ticket, memory: ChatMemor
   switch (reason) {
     case 'complaint':
       if (app?.blocker && app.daysOpen) {
-        return `I'm sorry for the delay${first}. Your ${app.service.toLowerCase()} is **${app.status}**, but it has been on hold for ${app.daysOpen} days because we're missing your **${app.blocker}**.\n\nI've passed this to ${handedTo} (${ticket.priority.toLowerCase()} priority). A person will reply ${when}, and I've emailed you a confirmation.`
+        return `I'm sorry for the delay${first}. Your ${app.service.toLowerCase()} is **${app.status}**, but it has been on hold for ${app.daysOpen} days because we're missing your **${app.blocker}**.\n\nI've passed this to ${handedTo} (${ticket.priority.toLowerCase()} priority). A person will reply ${when}, and I've emailed you a confirmation. You can send the ${app.blocker} here now.`
       }
       return `I'm sorry about this${first}. I've passed your complaint to ${handedTo}. A person will reply ${when}.`
     case 'urgent-travel':
