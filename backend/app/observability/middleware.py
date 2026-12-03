@@ -15,6 +15,8 @@ logger = logging.getLogger("bvs.api")
 
 REQUEST_ID_HEADER = "X-Request-ID"
 VALID_REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+# Docker polls this every 30s; logging/counting it would drown out real traffic.
+UNOBSERVED_PATHS = frozenset({"/api/health"})
 
 
 def _request_id(request: Request) -> str:
@@ -41,6 +43,13 @@ async def observe_requests(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
     token = request_id_var.set(_request_id(request))
+    if request.url.path in UNOBSERVED_PATHS:
+        try:
+            response = await call_next(request)
+            response.headers[REQUEST_ID_HEADER] = request_id_var.get()
+            return response
+        finally:
+            request_id_var.reset(token)
     started = time.perf_counter()
     status = 500
     try:

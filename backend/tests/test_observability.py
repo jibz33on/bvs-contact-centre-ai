@@ -125,8 +125,10 @@ def test_cloudwatch_handler_survives_send_failures() -> None:
 def test_request_gets_request_id_header_and_api_metrics(
     client: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:
+    app.dependency_overrides[_ready_dependency()] = lambda: True
+    app.dependency_overrides[_storage_dependency()] = lambda: True
     with caplog.at_level(logging.INFO):
-        response = client.get("/api/health")
+        response = client.get("/api/ready")
 
     assert len(response.headers["X-Request-ID"]) == 32
     [emf] = emf_lines(caplog)
@@ -134,8 +136,21 @@ def test_request_gets_request_id_header_and_api_metrics(
     assert emf["ApiErrors"] == 0
     assert emf["ApiLatency"] >= 0
     [access] = [r for r in caplog.records if r.getMessage() == "request"]
-    assert access.fields["route"] == "/api/health"
+    assert access.fields["route"] == "/api/ready"
     assert access.fields["status"] == 200
+
+
+@pytest.mark.unit
+def test_health_checks_are_not_logged_or_counted(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.INFO):
+        response = client.get("/api/health")
+
+    assert response.status_code == 200
+    assert len(response.headers["X-Request-ID"]) == 32
+    assert emf_lines(caplog) == []
+    assert [r for r in caplog.records if r.getMessage() == "request"] == []
 
 
 @pytest.mark.unit
@@ -185,6 +200,12 @@ def _ready_dependency() -> Any:
     from app.routes import ready
 
     return ready.database_ready
+
+
+def _storage_dependency() -> Any:
+    from app.routes import ready
+
+    return ready.storage_ready
 
 
 def _raise_runtime_error() -> bool:

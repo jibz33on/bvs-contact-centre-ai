@@ -13,7 +13,12 @@ for file in .env backend/.env; do
 done
 chmod 600 backend/.env  # holds the AWS access key: owner-only
 
-git pull --ff-only
+# DEPLOY_REF (set by auto-deploy.sh) pins the exact commit that passed CI.
+if [[ -n "${DEPLOY_REF:-}" ]]; then
+  git merge --ff-only --quiet "$DEPLOY_REF"
+else
+  git pull --ff-only
+fi
 docker compose up -d --build
 docker image prune -f >/dev/null
 
