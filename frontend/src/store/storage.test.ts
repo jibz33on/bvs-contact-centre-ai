@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest'
+import { createInitialState } from './caseReducer'
+import { loadState, saveState, STORAGE_KEY, type KeyValueStore } from './storage'
+
+function memoryStore(initial: Record<string, string> = {}): KeyValueStore {
+  const data = new Map(Object.entries(initial))
+  return {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => void data.set(key, value),
+  }
+}
+
+describe('storage', () => {
+  it('round-trips a saved state', () => {
+    const store = memoryStore()
+    const state = { ...createInitialState(), seenEvents: 3 }
+
+    saveState(store, state)
+
+    expect(loadState(store)).toEqual(state)
+  })
+
+  it('starts fresh when nothing is saved', () => {
+    expect(loadState(memoryStore())).toEqual(createInitialState())
+  })
+
+  it('starts fresh when the saved data is not valid JSON', () => {
+    expect(loadState(memoryStore({ [STORAGE_KEY]: '{oops' }))).toEqual(createInitialState())
+  })
+
+  it('starts fresh when the saved data is from another version', () => {
+    const old = JSON.stringify({ ...createInitialState(), version: -1 })
+
+    expect(loadState(memoryStore({ [STORAGE_KEY]: old }))).toEqual(createInitialState())
+  })
+
+  it('starts fresh when the saved data has the wrong shape', () => {
+    const broken = JSON.stringify({ version: createInitialState().version, tickets: 'x' })
+
+    expect(loadState(memoryStore({ [STORAGE_KEY]: broken }))).toEqual(createInitialState())
+  })
+
+  it('still works when the browser blocks storage', () => {
+    const blocked: KeyValueStore = {
+      getItem: () => {
+        throw new Error('blocked')
+      },
+      setItem: () => {
+        throw new Error('blocked')
+      },
+    }
+
+    expect(loadState(blocked)).toEqual(createInitialState())
+    expect(() => saveState(blocked, createInitialState())).not.toThrow()
+  })
+})

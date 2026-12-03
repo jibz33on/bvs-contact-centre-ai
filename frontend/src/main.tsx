@@ -1,10 +1,21 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import './index.css'
-import App from './App.tsx'
+import { BrowserRouter } from 'react-router'
+import { App } from './app/App'
+import { CaseProvider } from './store/CaseProvider'
+import './styles/base.css'
+import './styles/layout.css'
+import './styles/components.css'
 
-createRoot(document.getElementById('root')!).render(
+const root = document.getElementById('root')
+if (!root) throw new Error('Missing #root element in index.html')
+
+createRoot(root).render(
   <StrictMode>
-    <App />
+    <BrowserRouter>
+      <CaseProvider>
+        <App />
+      </CaseProvider>
+    </BrowserRouter>
   </StrictMode>,
 )
