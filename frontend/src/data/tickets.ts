@@ -6,6 +6,7 @@ export const SEED_TICKETS: readonly Ticket[] = [
   {
     id: '1041',
     subject: 'Reschedule appointment',
+    customer: 'Rahul Menon',
     ref: 'BVS-10198',
     channel: 'Chat',
     category: 'Rescheduling',
@@ -32,6 +33,7 @@ export const SEED_TICKETS: readonly Ticket[] = [
   {
     id: '1040',
     subject: 'Passport expired on upload',
+    customer: 'Maria Santos',
     ref: 'BVS-10177',
     channel: 'Web upload',
     category: 'Missing documents',
@@ -54,12 +56,15 @@ export const SEED_TICKETS: readonly Ticket[] = [
       { text: 'Ticket created · Documents team', at: '10:30' },
       { text: 'Acknowledgement sent', at: '10:31' },
     ],
-    draftReply:
-      'Dear Maria, the passport you uploaded expired on 20 Aug 2025. Please upload a passport that is valid for at least 6 months so we can continue your attestation.',
+    replyBody: [
+      'The passport you uploaded expired on 20 Aug 2025.',
+      'Please upload a passport that is valid for at least 6 months so we can continue your attestation.',
+    ],
   },
   {
     id: '1039',
     subject: 'Application status (phone call)',
+    customer: 'Omar Haddad',
     ref: 'BVS-10102',
     channel: 'Phone',
     category: 'Visa status',
@@ -86,6 +91,7 @@ export const SEED_TICKETS: readonly Ticket[] = [
   {
     id: '1038',
     subject: 'Travelling in 2 days, urgent',
+    customer: 'Li Wei',
     ref: 'BVS-10155',
     channel: 'Email',
     category: 'Visa status',
@@ -107,12 +113,15 @@ export const SEED_TICKETS: readonly Ticket[] = [
       { text: 'Routed to Visa team', at: '09:20' },
       { text: 'SLA breached · escalated to supervisor', at: '10:20' },
     ],
-    draftReply:
-      'Dear Li Wei, we have flagged your application as urgent because of your travel date and are following it up today. We will call you before 5 pm.',
+    replyBody: [
+      'We have flagged your application as urgent because of your travel date.',
+      'We are following it up today and will call you before 5 pm.',
+    ],
   },
   {
     id: '1037',
     subject: 'Emirates ID renewal steps',
+    customer: 'Fatima Noor',
     ref: 'BVS-10090',
     channel: 'Chat',
     category: 'General',
@@ -141,6 +150,7 @@ export const SEED_TICKETS: readonly Ticket[] = [
   {
     id: '1036',
     subject: 'Refund not received',
+    customer: 'Sara Ali',
     ref: 'BVS-10031',
     channel: 'Chat',
     category: 'Complaints',
@@ -162,7 +172,10 @@ export const SEED_TICKETS: readonly Ticket[] = [
       { text: 'Routed to Finance', at: '08:15' },
       { text: 'SLA breached · escalated to supervisor', at: '09:15' },
     ],
-    draftReply:
-      "Dear Sara, I'm sorry for the wait. Your refund was approved and will reach your account within 3 working days. We'll email you as soon as it is sent.",
+    replyBody: [
+      'I am sorry for the wait.',
+      'Your refund was approved and will reach your account within 3 working days.',
+      'We will email you as soon as it is sent.',
+    ],
   },
 ]

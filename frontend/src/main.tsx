@@ -6,6 +6,7 @@ import { CaseProvider } from './store/CaseProvider'
 import './styles/base.css'
 import './styles/layout.css'
 import './styles/components.css'
+import './styles/chat.css'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing #root element in index.html')

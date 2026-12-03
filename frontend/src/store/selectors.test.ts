@@ -7,7 +7,7 @@ describe('findTicket', () => {
     const found = findTicket(createInitialState(), '1040')
 
     expect(found?.ticket.subject).toBe('Passport expired on upload')
-    expect(found?.application.name).toBe('Maria Santos')
+    expect(found?.application?.name).toBe('Maria Santos')
   })
 
   it('returns undefined for an unknown id', () => {

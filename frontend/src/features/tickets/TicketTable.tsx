@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { customerName, isOverdue } from '../../store/selectors'
+import { isOverdue } from '../../store/selectors'
 import type { Ticket } from '../../store/types'
 import { PriorityPill, StatusPill } from '../../ui/Pill'
 
@@ -32,8 +32,8 @@ export function TicketTable({ tickets }: { tickets: Ticket[] }) {
                 <div className="muted small">{t.channel}</div>
               </td>
               <td>
-                {customerName(t)}
-                <div className="muted small">{t.ref}</div>
+                {t.customer}
+                <div className="muted small">{t.ref ?? 'No reference'}</div>
               </td>
               <td>{t.category}</td>
               <td>

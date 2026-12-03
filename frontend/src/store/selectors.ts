@@ -1,7 +1,7 @@
 // Read-only questions about the state. Components use these instead of
 // filtering tickets themselves, so the rules live in one place.
-import { findApplication } from '../data/applications'
-import type { Application, CaseState, Ticket } from './types'
+import { APPLICATIONS } from '../data/applications'
+import type { Application, CaseState, Message, Ticket } from './types'
 
 export type TicketTab = 'all' | 'needs-action' | 'high' | 'overdue' | 'resolved-by-ai'
 
@@ -25,24 +25,37 @@ const TAB_RULES: Record<TicketTab, (ticket: Ticket) => boolean> = {
   'resolved-by-ai': (t) => t.status === 'Resolved by AI',
 }
 
-export function customerName(ticket: Ticket): string {
-  return findApplication(ticket.ref)?.name ?? 'Unknown customer'
+/** Applications with the changes made during the demo (e.g. moved appointments). */
+export function allApplications(state: CaseState): Record<string, Application> {
+  return Object.fromEntries(
+    Object.entries(APPLICATIONS).map(([ref, app]) => [ref, { ...app, ...state.applicationChanges[ref] }]),
+  )
 }
 
 export function filterTickets(state: CaseState, tab: TicketTab, query = ''): Ticket[] {
   const q = query.trim().toLowerCase()
   const matchesQuery = (t: Ticket) =>
-    !q || [t.id, t.ref, t.subject, customerName(t)].some((value) => value.toLowerCase().includes(q))
+    !q || [t.id, t.ref ?? '', t.subject, t.customer].some((value) => value.toLowerCase().includes(q))
   return state.tickets.filter((t) => TAB_RULES[tab](t) && matchesQuery(t))
 }
 
-export function findTicket(
-  state: CaseState,
-  id: string,
-): { ticket: Ticket; application: Application } | undefined {
+export function findTicket(state: CaseState, id: string): { ticket: Ticket; application?: Application } | undefined {
   const ticket = state.tickets.find((t) => t.id === id)
-  const application = ticket && findApplication(ticket.ref)
-  return ticket && application ? { ticket, application } : undefined
+  if (!ticket) return undefined
+  return { ticket, application: ticket.ref ? allApplications(state)[ticket.ref] : undefined }
+}
+
+/** The ticket opened from the live chat shows the chat itself, so both sides read the same messages. */
+export function conversationFor(state: CaseState, ticket: Ticket): Message[] {
+  if (state.chat.memory.ticketId !== ticket.id) return ticket.conversation
+  return state.chat.messages.flatMap((m) => (m.from === 'system' ? [] : [{ from: m.from, text: m.text }]))
+}
+
+/** Who has to act next on a ticket: the team, the customer, or nobody. */
+export function nextOwner(ticket: Ticket): string | null {
+  if (ticket.status === 'Open') return ticket.team
+  if (ticket.status === 'Waiting on customer') return ticket.customer
+  return null
 }
 
 export function unseenCount(state: CaseState): number {

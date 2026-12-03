@@ -196,8 +196,13 @@
 }
 
 .scenario {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
   max-width: 1100px;
-  margin-top: 24px;
+  margin-top: 32px;
   padding: 16px 18px;
   border: 1px dashed #c7d2fe;
   border-radius: var(--radius);

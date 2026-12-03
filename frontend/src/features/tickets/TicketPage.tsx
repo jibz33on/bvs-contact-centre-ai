@@ -1,19 +1,23 @@
 import { Link, useParams } from 'react-router'
-import { APPLICATION_STEPS } from '../../data/applications'
 import { useCase } from '../../store/caseContext'
-import { findTicket } from '../../store/selectors'
+import { conversationFor, findTicket } from '../../store/selectors'
 import type { Message } from '../../store/types'
 import { Card } from '../../ui/Card'
 import { Icon } from '../../ui/Icon'
 import { PageHeader } from '../../ui/PageHeader'
 import { PriorityPill, StatusPill } from '../../ui/Pill'
+import { RichText } from '../../ui/RichText'
+import { CustomerCard } from './CustomerCard'
+import { NextAction } from './NextAction'
+import { ReplyBox } from './ReplyBox'
+import { TicketActions } from './TicketActions'
 
-const SPEAKER: Record<Message['from'], string> = { customer: 'Customer', ai: 'AI assistant', agent: 'Agent' }
+const SPEAKER: Record<Message['from'], string> = { customer: 'Customer', ai: 'AI assistant', agent: 'Staff' }
 
-// Step 1: read-only view. Reply drafts, reassign and resolve arrive in step 2.
 export function TicketPage() {
   const { id = '' } = useParams()
-  const found = findTicket(useCase().state, id)
+  const { state } = useCase()
+  const found = findTicket(state, id)
 
   if (!found) {
     return (
@@ -25,6 +29,9 @@ export function TicketPage() {
   }
 
   const { ticket, application } = found
+  const onChat = state.chat.memory.ticketId === ticket.id
+  const sure = ticket.confidence === null ? 'fallback rule' : `${Math.round(ticket.confidence * 100)}% sure`
+  const isOpen = ticket.status === 'Open'
   return (
     <>
       <Link to="/staff/tickets" className="back-link">
@@ -32,7 +39,7 @@ export function TicketPage() {
       </Link>
       <PageHeader
         title={`#${ticket.id} ${ticket.subject}`}
-        subtitle={`${application.name} · ${ticket.ref} · ${ticket.channel}`}
+        subtitle={`${ticket.customer} · ${ticket.ref ?? 'no reference'} · ${ticket.channel}${onChat ? ' · live chat' : ''}`}
         actions={
           <>
             <PriorityPill priority={ticket.priority} />
@@ -40,46 +47,35 @@ export function TicketPage() {
           </>
         }
       />
+      <NextAction ticket={ticket} />
       <div className="two-col">
         <div className="stack">
           <div className="ai-box">
             <b>Why the AI routed it here</b>
             <p>{ticket.reason}</p>
             <p className="small">
-              Rule: {ticket.rule} · Category {ticket.category} · {Math.round(ticket.confidence * 100)}% sure
-            </p>
-            <p className="small">
-              <b>Next action:</b> {ticket.nextAction} · <b>Team:</b> {ticket.team} · <b>Due:</b> {ticket.due}
+              Rule: {ticket.rule} · {ticket.category} · {sure}
             </p>
           </div>
           <Card title="Conversation">
             <ul className="conversation">
-              {ticket.conversation.map((m, i) => (
+              {conversationFor(state, ticket).map((m, i) => (
                 <li key={i} className={`bubble bubble-${m.from}`}>
                   <span className="small muted">{SPEAKER[m.from]}</span>
-                  {m.text}
+                  <span>
+                    <RichText text={m.text} />
+                  </span>
                 </li>
               ))}
             </ul>
           </Card>
+          {isOpen && <ReplyBox key={ticket.id} ticket={ticket} onChat={onChat} />}
         </div>
         <div className="stack">
-          <Card title="Customer">
-            <dl className="fields">
-              <dt>Name</dt>
-              <dd>{application.name}</dd>
-              <dt>Service</dt>
-              <dd>{application.service}</dd>
-              <dt>Stage</dt>
-              <dd>{APPLICATION_STEPS[application.step]}</dd>
-              <dt>Status</dt>
-              <dd>{application.status}</dd>
-              <dt>Email</dt>
-              <dd>{application.email}</dd>
-              <dt>Phone</dt>
-              <dd>{application.phone}</dd>
-            </dl>
+          <Card title="Actions">
+            <TicketActions ticket={ticket} />
           </Card>
+          <CustomerCard ticket={ticket} application={application} />
           <Card title="Automation timeline">
             <ol className="timeline">
               {ticket.timeline.map((entry, i) => (

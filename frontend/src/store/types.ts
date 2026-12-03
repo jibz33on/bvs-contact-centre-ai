@@ -36,7 +36,9 @@ export interface TimelineEntry {
 export interface Ticket {
   id: string
   subject: string
-  ref: string
+  customer: string
+  /** The application reference, when the customer gave one. */
+  ref?: string
   channel: Channel
   category: string
   priority: Priority
@@ -45,15 +47,16 @@ export interface Ticket {
   /** Plain-language SLA text, e.g. "in 3 h 10 m" or "Overdue 25 m". */
   due: string
   nextAction: string
-  /** How sure the AI was about the category, 0..1. */
-  confidence: number
+  /** How sure the AI was about the category, 0..1, or null when it was a fallback. */
+  confidence: number | null
   /** Why the AI classified and routed it this way. */
   reason: string
   /** The automation rule that fired. */
   rule: string
   conversation: Message[]
   timeline: TimelineEntry[]
-  draftReply?: string
+  /** Suggested reply content, one sentence per item. Staff pick the tone. */
+  replyBody?: string[]
   documentId?: string
 }
 
@@ -65,9 +68,49 @@ export interface ActivityEvent {
   link?: string
 }
 
+/** A suggested answer the customer can tap. It either sends text or opens a page. */
+export interface Chip {
+  label: string
+  say?: string
+  to?: string
+}
+
+export interface ChatMessage {
+  id: string
+  from: 'customer' | 'ai' | 'agent' | 'system'
+  text: string
+  at: string
+  /** For a customer message: what the AI understood, shown under it. */
+  understood?: string
+  /** For an agent message: who wrote it. */
+  author?: string
+}
+
+/** What the assistant remembers between messages in one chat. */
+export interface ChatMemory {
+  name?: string
+  ref?: string
+  /** An intent waiting for details, e.g. a status check that needs a reference. */
+  pending?: string
+  misunderstood: number
+  ticketId?: string
+  offeredSlots?: string[]
+}
+
+export interface ChatState {
+  messages: ChatMessage[]
+  chips: Chip[]
+  memory: ChatMemory
+  /** Staff replies the customer has not opened the chat to read yet. */
+  unreadReplies: number
+}
+
 export interface CaseState {
   version: number
   tickets: Ticket[]
+  /** Changes the demo made to applications, e.g. a moved appointment. */
+  applicationChanges: Record<string, Partial<Application>>
+  chat: ChatState
   events: ActivityEvent[]
   /** How many events staff have already seen (drives the "N new" badge). */
   seenEvents: number
@@ -79,3 +122,9 @@ export type CaseAction =
   | { type: 'eventsSeen' }
   | { type: 'ticketCreated'; ticket: Ticket }
   | { type: 'ticketUpdated'; id: string; changes: Partial<Omit<Ticket, 'id'>> }
+  | { type: 'ticketReassigned'; id: string; team: Team; at: string }
+  | { type: 'ticketResolved'; id: string; at: string; messageId: string }
+  | { type: 'replySent'; id: string; text: string; at: string; messageId: string }
+  | { type: 'applicationUpdated'; ref: string; changes: Partial<Application> }
+  | { type: 'chatTurn'; customer: ChatMessage; reply: ChatMessage; chips: Chip[]; memory: ChatMemory }
+  | { type: 'chatOpened' }

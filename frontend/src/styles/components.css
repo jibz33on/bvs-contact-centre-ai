@@ -128,11 +128,19 @@
 .topic {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 3px;
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
+  background: #fff;
   color: var(--accent);
+  text-align: left;
+}
+
+.topic:hover {
+  border-color: #a5b4fc;
+  background: #fafaff;
 }
 
 .topic b {
@@ -281,25 +289,137 @@
 }
 
 .fields {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
   margin: 0;
 }
 
-.fields dt,
-.fields dd {
-  margin: 0;
+.field {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
 }
 
-.fields dt {
-  color: var(--ink-2);
-  padding-right: 16px;
+.field:last-child {
+  border-bottom: 0;
 }
 
-.fields dd {
+.field dt {
+  color: var(--ink-2);
+}
+
+.field dd {
+  margin: 0;
   text-align: right;
+}
+
+.next-action {
+  margin-bottom: 16px;
+  padding: 11px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: #fff;
+}
+
+.next-staff {
+  border-color: #fde68a;
+  background: var(--warn-bg);
+  color: #78350f;
+}
+
+.next-late {
+  border-color: #fecaca;
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+
+.next-customer {
+  border-color: #c7d2fe;
+  background: var(--accent-bg);
+  color: #312e81;
+}
+
+.next-done {
+  border-color: #a7f3d0;
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.segmented {
+  display: flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: #f1f2f5;
+}
+
+.segmented button {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.segmented button[aria-pressed='true'] {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+
+.reply-note {
+  margin-bottom: 8px;
+}
+
+textarea {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  resize: vertical;
+}
+
+.reply-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.ticket-actions {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ticket-actions label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+select {
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+}
+
+.activity {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .conversation,

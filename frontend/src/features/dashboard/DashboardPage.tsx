@@ -4,6 +4,7 @@ import { isOverdue, needsAction } from '../../store/selectors'
 import { Card } from '../../ui/Card'
 import { ComingSoon } from '../../ui/ComingSoon'
 import { PageHeader } from '../../ui/PageHeader'
+import { LiveActivity } from './LiveActivity'
 
 // Step 1: live counts from the shared store. Charts and trends arrive in step 4.
 export function DashboardPage() {
@@ -27,9 +28,12 @@ export function DashboardPage() {
           </Link>
         ))}
       </div>
-      <Card title="Trends">
-        <ComingSoon icon="dashboard" text="Categories, common issues, document rejections and response times arrive in step 4." />
-      </Card>
+      <div className="two-col">
+        <Card title="Trends">
+          <ComingSoon icon="dashboard" text="Categories, common issues, document rejections and response times arrive in step 4." />
+        </Card>
+        <LiveActivity events={state.events} />
+      </div>
     </>
   )
 }
