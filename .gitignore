@@ -1,0 +1,40 @@
+# Secrets & local config — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.aws/
+credentials*
+
+# Identity documents — only synthetic samples belong in samples/
+uploads/
+*.passport.*
+real-docs/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+coverage/
+
+# Databases & logs
+*.sqlite
+*.db
+*.log
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

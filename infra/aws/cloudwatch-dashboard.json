@@ -1,0 +1,91 @@
+{
+  "start": "-PT24H",
+  "periodOverride": "inherit",
+  "widgets": [
+    {
+      "type": "text", "x": 0, "y": 0, "width": 24, "height": 2,
+      "properties": {
+        "markdown": "# BVS Global – AI Contact Centre Demo\nRegion us-east-1 · Bedrock metrics are AWS-provided · `BVSDemo` metrics come from the FastAPI app (Embedded Metric Format → log group `/bvs-demo/app`). Cost is an **estimate** from token counts × on-demand list price."
+      }
+    },
+    {
+      "type": "metric", "x": 0, "y": 2, "width": 12, "height": 6,
+      "properties": {
+        "title": "API request latency (ms) – p50 / p95",
+        "region": "us-east-1", "view": "timeSeries", "stacked": false, "period": 60,
+        "metrics": [
+          [ "BVSDemo", "ApiLatency", "Service", "api", { "stat": "p50", "label": "p50" } ],
+          [ "...", { "stat": "p95", "label": "p95" } ]
+        ]
+      }
+    },
+    {
+      "type": "metric", "x": 12, "y": 2, "width": 12, "height": 6,
+      "properties": {
+        "title": "Bedrock invocation latency (ms) – avg by model",
+        "region": "us-east-1", "view": "timeSeries", "stacked": false, "period": 60, "stat": "Average",
+        "metrics": [
+          [ "AWS/Bedrock", "InvocationLatency", "ModelId", "amazon.nova-pro-v1:0", { "label": "Nova Pro" } ],
+          [ "...", "amazon.nova-lite-v1:0", { "label": "Nova Lite" } ]
+        ]
+      }
+    },
+    {
+      "type": "metric", "x": 0, "y": 8, "width": 12, "height": 6,
+      "properties": {
+        "title": "Bedrock invocation errors & throttles (count)",
+        "region": "us-east-1", "view": "timeSeries", "stacked": true, "period": 300, "stat": "Sum",
+        "metrics": [
+          [ "AWS/Bedrock", "InvocationClientErrors", { "label": "Client errors (4xx)" } ],
+          [ ".", "InvocationServerErrors", { "label": "Server errors (5xx)" } ],
+          [ ".", "InvocationThrottles", { "label": "Throttles" } ]
+        ]
+      }
+    },
+    {
+      "type": "metric", "x": 12, "y": 8, "width": 12, "height": 6,
+      "properties": {
+        "title": "Token usage – input / output by model",
+        "region": "us-east-1", "view": "timeSeries", "stacked": true, "period": 300, "stat": "Sum",
+        "metrics": [
+          [ "AWS/Bedrock", "InputTokenCount", "ModelId", "amazon.nova-pro-v1:0", { "label": "Nova Pro – input" } ],
+          [ ".", "OutputTokenCount", ".", ".", { "label": "Nova Pro – output" } ],
+          [ ".", "InputTokenCount", ".", "amazon.nova-lite-v1:0", { "label": "Nova Lite – input" } ],
+          [ ".", "OutputTokenCount", ".", ".", { "label": "Nova Lite – output" } ]
+        ]
+      }
+    },
+    {
+      "type": "metric", "x": 0, "y": 14, "width": 12, "height": 6,
+      "properties": {
+        "title": "Estimated AI cost (USD per day, list price)",
+        "region": "us-east-1", "view": "timeSeries", "stacked": false, "period": 86400,
+        "metrics": [
+          [ { "expression": "(pin*0.80 + pout*3.20 + lin*0.06 + lout*0.24) / 1000000", "label": "Estimated cost (USD)", "id": "cost" } ],
+          [ "AWS/Bedrock", "InputTokenCount", "ModelId", "amazon.nova-pro-v1:0", { "id": "pin", "stat": "Sum", "visible": false } ],
+          [ ".", "OutputTokenCount", ".", ".", { "id": "pout", "stat": "Sum", "visible": false } ],
+          [ ".", "InputTokenCount", ".", "amazon.nova-lite-v1:0", { "id": "lin", "stat": "Sum", "visible": false } ],
+          [ ".", "OutputTokenCount", ".", ".", { "id": "lout", "stat": "Sum", "visible": false } ]
+        ]
+      }
+    },
+    {
+      "type": "metric", "x": 12, "y": 14, "width": 12, "height": 6,
+      "properties": {
+        "title": "Application errors (count)",
+        "region": "us-east-1", "view": "timeSeries", "stacked": false, "period": 300, "stat": "Sum",
+        "metrics": [
+          [ "BVSDemo", "AppErrors", "Service", "api", { "label": "Unhandled API errors" } ]
+        ]
+      }
+    },
+    {
+      "type": "log", "x": 0, "y": 20, "width": 24, "height": 6,
+      "properties": {
+        "title": "Recent application errors (log lines)",
+        "region": "us-east-1", "view": "table",
+        "query": "SOURCE '/bvs-demo/app' | fields @timestamp, level, route, message | filter level = 'ERROR' | sort @timestamp desc | limit 20"
+      }
+    }
+  ]
+}
