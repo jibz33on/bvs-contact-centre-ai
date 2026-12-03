@@ -148,3 +148,23 @@ def test_message_builders_use_converse_format() -> None:
             {"text": "Read this"},
         ],
     }
+
+
+@pytest.mark.unit
+def test_converse_emits_latency_per_model_and_fallback_metrics(
+    client: MagicMock, models: BedrockModels, caplog: pytest.LogCaptureFixture
+) -> None:
+    client.converse.side_effect = [
+        client_error("ThrottlingException"),
+        converse_response("from fallback"),
+    ]
+
+    with caplog.at_level("INFO", logger="bvs.metrics"):
+        models.converse([user_text("Hi")])
+
+    emf = [r.emf for r in caplog.records if hasattr(r, "emf")]
+    assert {"ModelFallbacks": 1} == {
+        k: v for k, v in emf[0].items() if k == "ModelFallbacks"
+    }
+    assert emf[1]["ModelId"] == FALLBACK
+    assert emf[1]["ModelLatency"] >= 0

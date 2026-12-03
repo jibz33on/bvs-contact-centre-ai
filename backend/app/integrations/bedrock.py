@@ -17,6 +17,7 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 from app.config import get_settings
+from app.observability.metrics import emit_metrics
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +131,7 @@ class BedrockModels:
                 type(exc).__name__,
                 fallback,
             )
+            emit_metrics({"ModelFallbacks": (1, "Count")})
         try:
             return self._call(fallback, request)
         except (ClientError, BotoCoreError) as exc:
@@ -148,6 +150,10 @@ class BedrockModels:
             reply.input_tokens,
             reply.output_tokens,
             latency_ms,
+        )
+        emit_metrics(
+            {"ModelLatency": (latency_ms, "Milliseconds")},
+            dimensions={"ModelId": model_id},
         )
         return reply
 

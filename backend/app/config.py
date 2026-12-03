@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     bedrock_model_primary: str = "amazon.nova-pro-v1:0"
     bedrock_model_fallback: str = "amazon.nova-lite-v1:0"
 
+    # CloudWatch: JSON logs (and metrics embedded in them) are shipped to this log group when enabled.
+    cloudwatch_enabled: bool = False
+    cloudwatch_log_group: str = "/bvs-demo/app"
+
 
 @lru_cache
 def get_settings() -> Settings:

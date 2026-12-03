@@ -77,6 +77,7 @@ def create_db_engine(settings: Settings, secrets_client: SecretsClient) -> Engin
         build_database_url(settings),
         pool_size=POOL_SIZE,
         pool_pre_ping=True,
+        hide_parameters=True,  # keep query values out of error messages and logs
     )
 
     @event.listens_for(engine, "do_connect")
