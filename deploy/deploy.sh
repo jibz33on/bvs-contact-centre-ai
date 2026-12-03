@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Deploy or update the app on the Lightsail server. Run from the repo root:  ./deploy/deploy.sh
+# Normally run automatically by deploy/auto-deploy.sh after CI passes on main.
 # First time only: create .env (SITE_ADDRESS) and backend/.env (chmod 600), see docker-compose.yml.
 set -euo pipefail
 
