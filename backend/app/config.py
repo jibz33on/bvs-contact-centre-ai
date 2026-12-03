@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     db_secret_id: str = ""
     db_ssl_root_cert: Path = BACKEND_DIR / "certs" / "rds-global-bundle.pem"
 
+    # Private S3 bucket for uploaded customer documents.
+    s3_document_bucket: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:

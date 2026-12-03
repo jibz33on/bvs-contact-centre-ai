@@ -31,6 +31,22 @@
         "logs:DescribeLogStreams"
       ],
       "Resource": "arn:aws:logs:us-east-1:<AWS_ACCOUNT_ID>:log-group:/bvs-demo/app:*"
+    },
+    {
+      "Sid": "ListBvsDemoDocuments",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::<BVS_DOCUMENT_BUCKET>"
+    },
+    {
+      "Sid": "ManageBvsDemoDocuments",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject",
+        "s3:GetObject",
+        "s3:DeleteObject"
+      ],
+      "Resource": "arn:aws:s3:::<BVS_DOCUMENT_BUCKET>/*"
     }
   ]
 }
