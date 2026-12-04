@@ -3,8 +3,8 @@
 import type { ActivityEvent, Application, CaseAction, Channel, Message, Priority, Ticket } from '../store/types'
 import { dueText, triage, type TriageReason, type TriageResult } from './triage'
 
-/** Why a ticket was opened: the triage reasons, plus a new enquiry decided by the backend. */
-export type TicketReason = TriageReason | 'new-enquiry'
+/** Why a ticket was opened: the triage reasons, plus enquiries decided by the backend. */
+export type TicketReason = TriageReason | 'new-enquiry' | 'case-lookup'
 
 const SUBJECTS: Record<TicketReason, (app?: Application) => string> = {
   complaint: (app) => (app?.daysOpen ? `Delayed ${app.service.toLowerCase()} complaint` : 'Complaint from chat'),
@@ -13,6 +13,7 @@ const SUBJECTS: Record<TicketReason, (app?: Application) => string> = {
   'unsupported-language': () => 'Message in Arabic',
   'not-understood': () => 'Chat the assistant could not understand',
   'new-enquiry': () => 'New enquiry from chat',
+  'case-lookup': () => 'Find an application (no reference)',
 }
 
 const REPLY_HOURS: Record<Priority, number> = { High: 2, Medium: 4, Low: 8 }
@@ -37,6 +38,9 @@ function replyBody(reason: TicketReason, result: TriageResult, app?: Application
   if (reason === 'complaint') {
     return [`I am sorry about your experience with application ${app?.ref ?? ''}.`, 'I am looking into it and will update you within 24 hours.']
   }
+  if (reason === 'case-lookup') {
+    return ['Thank you for the details you shared in the chat.', 'I have found your application and can help from here.']
+  }
   if (reason === 'urgent-travel') {
     return [
       `We have flagged your application ${app?.ref ?? ''} as urgent because of your travel date.`,
@@ -60,6 +64,8 @@ export interface ChatTicketInput {
   /** Defaults to Chat. A phone ticket stores its transcript; a chat ticket shows the live chat instead. */
   channel?: Extract<Channel, 'Chat' | 'Phone'>
   conversation?: Message[]
+  /** Shown on the ticket only, never in the activity log. */
+  contactEmail?: string
 }
 
 function acknowledgement(channel: Channel, app?: Application): string {
@@ -69,7 +75,8 @@ function acknowledgement(channel: Channel, app?: Application): string {
 
 export function createChatTicket(input: ChatTicketInput): { ticket: Ticket; actions: CaseAction[] } {
   const { reason, application: app, now } = input
-  const result = input.triage ?? triage({ reason: reason === 'new-enquiry' ? 'human' : reason, text: input.text, application: app })
+  const triageReason = reason === 'new-enquiry' || reason === 'case-lookup' ? 'human' : reason
+  const result = input.triage ?? triage({ reason: triageReason, text: input.text, application: app })
   const id = nextTicketId(input.tickets)
   const link = `/staff/tickets/${id}`
   const sure = input.confidence === null ? '' : ` · ${Math.round(input.confidence * 100)}%`
@@ -101,6 +108,7 @@ export function createChatTicket(input: ChatTicketInput): { ticket: Ticket; acti
     conversation: input.conversation ?? [],
     timeline: steps.map((text) => ({ text, at: now })),
     replyBody: replyBody(reason, result, app),
+    ...(input.contactEmail ? { contactEmail: input.contactEmail } : {}),
   }
   const events: CaseAction[] = steps.map(
     (text): CaseAction => ({ type: 'eventLogged', event: { id: input.newId(), text, at: now, link } satisfies ActivityEvent }),

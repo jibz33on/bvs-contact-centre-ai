@@ -80,6 +80,32 @@ describe('backendTurn', () => {
     expect(created?.type === 'ticketCreated' && created.ticket).toMatchObject({ team: 'Front desk', customer: 'Website visitor' })
   })
 
+  it('creates a Front desk lookup ticket with the email for an enquiry without a reference', () => {
+    const lookup = {
+      ...ESCALATE,
+      reason: 'case-lookup' as const,
+      team: 'Front desk' as const,
+      priority: 'Medium' as const,
+      contactEmail: 'jibin@example.com',
+    }
+
+    const turn = backendTurn({
+      ...base,
+      memory: { misunderstood: 0 },
+      response: reply({ actions: [lookup], memory: { name: 'Jibin Kunjumon', ref: null, pending: 'status', offeredSlots: [] } }),
+    })
+
+    const created = turn.actions.find((a) => a.type === 'ticketCreated')
+    expect(created?.type === 'ticketCreated' && created.ticket).toMatchObject({
+      team: 'Front desk',
+      customer: 'Jibin Kunjumon',
+      subject: 'Find an application (no reference)',
+      contactEmail: 'jibin@example.com',
+    })
+    const logged = turn.actions.filter((a) => a.type === 'eventLogged').map((a) => JSON.stringify(a))
+    expect(logged.join(' ')).not.toContain('jibin@example.com')
+  })
+
   it('updates the appointment locally when the backend books a slot', () => {
     const booked = { type: 'appointmentBooked' as const, ref: 'BVS-10198', slot: 'Fri 11 Dec, 09:00' }
 

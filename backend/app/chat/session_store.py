@@ -16,7 +16,8 @@ from typing import Literal, Protocol
 from app.chat.schemas import CaseIntent, ChatResponse, EscalationReason, Priority, Team
 
 Role = Literal["customer", "assistant"]
-NoReferenceState = Literal["reported", "handoff_offered"]
+NoReferenceState = Literal["reported"]
+Asking = Literal["name", "service", "kind", "applied", "need", "email"]
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,17 @@ class Escalation:
 
 
 @dataclass(frozen=True)
+class EnquiryState:
+    """What a customer without a reference has told us, and what we're asking next."""
+
+    asking: Asking = "service"
+    service: str | None = None
+    kind: str | None = None
+    applied: str | None = None
+    need: str | None = None
+
+
+@dataclass(frozen=True)
 class SessionMemory:
     name: str | None = None
     ref: str | None = None
@@ -45,6 +57,14 @@ class SessionMemory:
     no_reference: NoReferenceState | None = None
     was_nonsense: bool = False
     new_enquiry_offered: bool = False
+    # A customer without a usable reference: what they've told us and what we're asking.
+    enquiry: EnquiryState | None = None
+    small_talk: int = 0
+    # A first name the customer introduced themselves with, used only for wording.
+    introduced_as: str | None = None
+    booked_slot: str | None = None
+    # A different slot the customer asked for after booking, waiting for a yes or no.
+    slot_change: str | None = None
 
 
 @dataclass(frozen=True)

@@ -20,6 +20,7 @@ EscalationReason = Literal[
     "unsupported-language",
     "not-understood",
     "new-enquiry",
+    "case-lookup",
 ]
 
 
@@ -89,6 +90,8 @@ class EscalateAction(CamelModel):
     rule: str
     why: str
     next_action: str
+    # Only for an enquiry without a reference: how the Front desk can reach the customer.
+    contact_email: str | None = None
 
 
 class AppointmentBookedAction(CamelModel):

@@ -2,23 +2,25 @@
 
 | Case | Example | What the bot does | Test |
 | --- | --- | --- | --- |
-| No reference | I don't have my reference | Offer verification by staff without case access (identity.py) | test_no_reference_handoff_leaves_case_access_blocked |
+| No reference | I don't have my reference | Ask easy questions and an email, then open a Front desk enquiry; case details stay locked (enquiry.py) | test_the_live_transcript_now_reaches_an_enquiry_without_a_dead_end |
 | First name only | Aisha | Ask for a full name again (identity.py) | test_first_name_only_reasks_for_full_name |
-| Wrong name or unknown reference | Omar with Aisha's reference, or BVS-99999 | Give both the same verification reply (identity.py) | test_unknown_reference_and_mismatch_get_the_same_reply |
-| Reference typo | BVS-1023 | Show the expected format and keep the name and pending request | test_malformed_reference_prompts_again_without_losing_name_or_pending |
+| Wrong name or unknown reference | Omar with Aisha's reference, or BVS-99999 | Give both the same reply and offer an enquiry (identity.py) | test_unknown_reference_and_mismatch_get_the_same_reply |
+| Reference typo | BVS-1023 | Explain the format kindly and keep the name (even in the same message) and pending request | test_a_name_beside_a_mistyped_reference_is_kept |
+| Bare number | 10234 after the reference prompt | Read it as BVS-10234 (identity.py) | test_a_bare_five_digit_reference_counts_once_a_reference_is_expected |
 | Nonsense | asdf | Give an example once, then show starter chips without escalating | test_four_nonsense_replies_never_escalate_or_loop_on_the_name_prompt |
 | Unclear real words | I have no clue what you mean | Hand off after two consecutive misses | test_two_unclear_real_sentences_trigger_a_handoff_when_waiting_for_a_name |
 | Insult alone | You are a fucking idiot! | Set a boundary without creating a ticket | test_a_pure_insult_gets_a_boundary_but_an_angry_complaint_is_handled |
 | Angry complaint | Fuck, my visa is late! | Apply the usual verified-case triage (triage.py) | test_a_pure_insult_gets_a_boundary_but_an_angry_complaint_is_handled |
 | Arabic | أريد أن أعرف حالة طلبي | Hand off to an Arabic-speaking agent (understanding.py, triage.py) | test_arabic_is_handed_to_an_arabic_speaking_agent |
-| Accept verification handoff | Yes please | Hand off to staff and keep the case locked | test_affirmative_accepts_the_no_reference_handoff |
-| Decline verification handoff | No thanks | Explain how to resume and count no miss | test_declining_the_verification_handoff_does_not_escalate_or_count_as_a_miss |
 | Lowercase names | aisha  khan | Match despite case or spacing (identity.py) | test_lowercase_full_name_is_accepted |
 | Name next to reference | rahul menon, BVS-10198. can I reschedule? | Check the pair even when a request is attached (identity.py) | test_name_beside_reference_in_a_longer_message_verifies |
 | Official name | bvs10234 aisha  khan | Show the verified record name in the case strip (identity.py) | test_verified_case_strip_uses_the_official_name |
 | New enquiry | How do I get my degree attested? | Give any matching FAQ answer and offer the Front desk | test_new_enquiry_offers_a_front_desk_handoff_without_identity |
 | Accept new enquiry handoff | Talk to a person | Route a Medium New enquiry to the Front desk (triage.py) | test_accepting_new_enquiry_creates_a_front_desk_handoff |
 | Decline new enquiry handoff | No | Invite further questions without creating a ticket | test_declining_new_enquiry_creates_no_ticket |
+| Small talk | I am going good | Chat back warmly, keep any pending request, steer after one round (conversation.py) | test_small_talk_gets_a_warm_reply_that_leaves_the_door_open |
+| Ambiguous request | I need help with my visa | Ask one question with option chips (conversation.py) | test_an_ambiguous_visa_request_gets_one_question_with_options |
+| Changing a booked slot | Actually, Thursday instead | Confirm once with Yes/No before moving it (slots.py) | test_changing_a_booked_slot_asks_once_then_moves_it |
 | Off-topic | Tell me a joke | Redirect to BVS services with starter chips and no ticket | test_off_topic_replies_show_starter_chips_without_escalating |
 | Sensitive numbers | Passport number plus status request | Redact before interpretation/history; prepend the warning to the normal reply, or warn only for number-only input (service.py) | test_sensitive_numbers_are_redacted_before_history_and_understanding |
 | Urgent travel without a name | I fly on Saturday, any news on BVS-10311? | Hand off at High priority without case details (policy.py, triage.py) | test_reference_only_urgent_travel_escalates_without_case_details |
@@ -46,13 +48,15 @@ from typing import TYPE_CHECKING, Literal
 from app.chat import templates
 from app.chat.policy_result import PolicyResult, Turn
 from app.chat.schemas import EscalationReason, Understood
-from app.chat.session_store import NoReferenceState, SessionMemory
+from app.chat.session_store import SessionMemory
 from app.knowledge.faq import match_faq
 
 if TYPE_CHECKING:
     from app.chat.understanding import Understanding
 
-HANDOFF_ACCEPTANCES = frozenset({"yes", "yes please", "ok", "okay", "sure"})
+HANDOFF_ACCEPTANCES = frozenset(
+    {"yes", "yes please", "ok", "okay", "sure", "yeah", "yep", "go ahead"}
+)
 NEW_ENQUIRY_ACCEPTANCES = HANDOFF_ACCEPTANCES | {
     "talk to a person",
     "i want to talk to a person",
@@ -78,12 +82,14 @@ SHORT_REFERENCE_ATTEMPT = (
 )
 SENSITIVE_NUMBER = re.compile(
     rf"(?P<reference>{REF.pattern}|{SHORT_REFERENCE_ATTEMPT})"
+    r"|(?P<email>[\w.+-]+@[\w-]+(?:\.[\w-]+)+)"
     r"|\d(?:[ \t-]*\d){12,}"
     r"|\d{8,}"
     r"|(?a:\b(?=[A-Z0-9-]*[A-Z])(?=[A-Z0-9-]*[0-9])(?=[A-Z0-9-]{8})[A-Z0-9]+(?:-[A-Z0-9]+)*\b)",
     re.IGNORECASE,
 )
 REDACTED = "[removed]"
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 
 InputIssue = Literal["nonsense", "abuse"]
 WORD = re.compile(r"[^\W\d_]+")
@@ -113,26 +119,17 @@ def interpret_reply(
     understanding: Understanding,
     memory: SessionMemory,
 ) -> PolicyResult | tuple[Understanding, SessionMemory, EscalationReason | None]:
-    if _has_malformed_reference(message):
-        return _malformed_reference_reply(memory)
     if memory.new_enquiry_offered:
         memory = replace(
             memory, new_enquiry_offered=False, misunderstood=0, was_nonsense=False
         )
-        answer = _short_reply(message, understanding)
+        answer = short_reply(message, understanding)
         if answer in HANDOFF_DECLINES:
             return _new_enquiry_declined(memory)
         if answer in NEW_ENQUIRY_ACCEPTANCES or (
             understanding.source == "nova" and understanding.intent == "human"
         ):
             return replace(understanding, intent="new-enquiry"), memory, "new-enquiry"
-    if memory.no_reference == "handoff_offered":
-        answer = _short_reply(message, understanding)
-        memory = replace(memory, no_reference="reported")
-        if answer in HANDOFF_DECLINES:
-            return _decline_handoff(memory)
-        if answer in HANDOFF_ACCEPTANCES:
-            understanding = replace(understanding, intent="human")
     if understanding.intent == "new-enquiry":
         return _offer_new_enquiry(message, memory)
     if _is_off_topic(message, understanding):
@@ -153,6 +150,8 @@ def track_misses(
         memory,
         misunderstood=memory.misunderstood + 1 if is_miss else 0,
         was_nonsense=False,
+        # Small talk steers to help after one round, counted only while it continues.
+        small_talk=memory.small_talk if understanding.intent == "small-talk" else 0,
     )
 
 
@@ -186,18 +185,7 @@ def retry_request(turn: Turn) -> PolicyResult:
     )
 
 
-def offer_verification_handoff(turn: Turn) -> PolicyResult:
-    return replace(
-        turn, memory=replace(turn.memory, no_reference="handoff_offered")
-    ).answer(
-        "offer_verification_handoff",
-        templates.NO_REFERENCE_HANDOFF,
-        {"prompt": "offer staff identity verification"},
-        (templates.PERSON,),
-    )
-
-
-def _short_reply(message: str, understanding: Understanding) -> str:
+def short_reply(message: str, understanding: Understanding) -> str:
     if understanding.source == "nova":
         return understanding.answer or ""
     return " ".join(message.lower().replace(",", " ").strip().rstrip(".!?").split())
@@ -234,18 +222,6 @@ def _input_issue_reply(issue: InputIssue, memory: SessionMemory) -> PolicyResult
     )
 
 
-def _decline_handoff(memory: SessionMemory) -> PolicyResult:
-    turn = Turn(
-        Understood(intent="handoff-declined", label="Declined staff handoff"),
-        replace(memory, misunderstood=0, was_nonsense=False),
-    )
-    return turn.answer(
-        "verification_handoff_declined",
-        templates.HANDOFF_DECLINED,
-        {"prompt": "full name and application reference"},
-    )
-
-
 def is_new_enquiry(message: str) -> bool:
     return REF.search(message) is None and bool(NEW_ENQUIRY.search(message))
 
@@ -253,7 +229,8 @@ def is_new_enquiry(message: str) -> bool:
 def redact_sensitive_numbers(message: str) -> str:
     """Keep references while masking numbers before any understanding or history write."""
     return SENSITIVE_NUMBER.sub(
-        lambda match: match[0] if match["reference"] else REDACTED, message
+        lambda match: match[0] if match["reference"] or match["email"] else REDACTED,
+        message,
     )
 
 
@@ -269,7 +246,6 @@ def sensitive_number_reply(
         replace(
             memory,
             new_enquiry_offered=False,
-            no_reference=_consume_verification_offer(memory),
             misunderstood=0,
             was_nonsense=False,
         ),
@@ -281,18 +257,13 @@ def sensitive_number_reply(
     )
 
 
-def _consume_verification_offer(memory: SessionMemory) -> NoReferenceState | None:
-    state = memory.no_reference
-    return "reported" if state == "handoff_offered" else state
-
-
-def _has_malformed_reference(message: str) -> bool:
+def has_malformed_reference(message: str) -> bool:
     return any(
         REF.fullmatch(match[0]) is None for match in REFERENCE_ATTEMPT.finditer(message)
     )
 
 
-def _malformed_reference_reply(memory: SessionMemory) -> PolicyResult:
+def malformed_reference_reply(message: str, memory: SessionMemory) -> PolicyResult:
     # Invalid input must not carry verification or slot offers from the old reference.
     turn = Turn(
         Understood(intent="malformed-reference", label="Check the reference format"),
@@ -304,12 +275,13 @@ def _malformed_reference_reply(memory: SessionMemory) -> PolicyResult:
             misunderstood=0,
             was_nonsense=False,
             new_enquiry_offered=False,
-            no_reference=_consume_verification_offer(memory),
         ),
     )
+    attempt = REFERENCE_ATTEMPT.search(message)
+    digits = sum(c.isdigit() for c in attempt[0]) if attempt else 0
     return turn.answer(
         "malformed_reference",
-        templates.MALFORMED_REFERENCE,
+        templates.malformed_reference(memory.name, digits),
         {"reference_format": "BVS-12345"},
     )
 

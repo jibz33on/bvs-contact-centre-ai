@@ -81,14 +81,39 @@ CLAIM_STEMS = (
     "email",
     "sent",
     "ready",
+    "payment",
+    "paid",
+    "owe",
 )
 LEAK_MARKERS = ("draft reply", "decision:", "customer first name", REDACTED.lower())
 # A reply must still ask for the thing the decision asks for.
-REQUIRED_WORDS = {"ask_for_name": "name", "ask_for_reference": "reference"}
+REQUIRED_WORDS = {
+    "ask_for_name": "name",
+    "ask_for_reference": "reference",
+    "enquiry_questions": "service",
+    "enquiry_email": "email",
+}
 # General answers may answer just the part asked (free zone, not mainland), so they may
 # leave numbers out. They still may never add one. Case answers must keep every number.
 PARTIAL_ANSWER_OUTCOMES = frozenset({"faq_answer", "new_enquiry"})
 MIN_KEYWORD_CHARS = 4
+# General answers must stay inside the FAQ text: each sentence Nova writes needs most of
+# its content words in the draft. Stops "Yes, you can send a scan from your phone".
+SOURCED_OUTCOMES = frozenset({"faq_answer", "faq_not_found", "new_enquiry"})
+STEM_CHARS = 5
+MIN_SUPPORTED_SHARE = 0.5
+SENTENCE = re.compile(r"[^.!?\n]+")
+# fmt: off
+COMMON_WORDS = frozenset({
+    "about", "after", "also", "always", "before", "certainly", "could", "course",
+    "from", "glad", "good", "great", "happy", "have", "help", "here", "hope", "just",
+    "know", "like", "morning", "afternoon", "evening", "need", "once", "question",
+    "really", "sure", "thanks", "thank", "that", "their", "there", "these", "they",
+    "this", "those", "usually", "very", "what", "when", "where", "which", "will",
+    "with", "would", "your", "you'll", "you're", "you've", "it's", "that's", "there's",
+    "we'll", "we're", "don't", "can't", "absolutely", "anything", "else", "today",
+})
+# fmt: on
 FACT_KEYS = ("status", "blocker", "team", "service")
 
 
@@ -172,6 +197,27 @@ def _keeps_facts(
     return required is None or required in text
 
 
+def _stems(text: str) -> list[str]:
+    return [
+        word[:STEM_CHARS]
+        for word in _words(text)
+        if len(word) >= MIN_KEYWORD_CHARS and word not in COMMON_WORDS
+    ]
+
+
+def _adds_claims(reply: str, draft: str) -> bool:
+    """True when a sentence is mostly words the FAQ answer never used."""
+    known = set(_stems(draft))
+    for sentence in SENTENCE.findall(reply):
+        stems = _stems(sentence)
+        if len(stems) < 2:
+            continue
+        supported = sum(stem in known for stem in stems)
+        if supported / len(stems) < MIN_SUPPORTED_SHARE:
+            return True
+    return False
+
+
 def is_grounded(
     reply: str,
     draft: str,
@@ -186,6 +232,8 @@ def is_grounded(
     if not reply.strip() or len(reply) > max(MIN_MAX_CHARS, 2 * len(draft)):
         return False
     if any(marker in reply.lower() for marker in LEAK_MARKERS):
+        return False
+    if outcome in SOURCED_OUTCOMES and _adds_claims(reply, draft):
         return False
     return (
         _keeps_refs(reply, draft, facts, already_said)

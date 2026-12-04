@@ -25,7 +25,7 @@ class RuleLabelClient:
             intent = "off-topic"
         elif issue:
             intent = "abusive" if issue == "abuse" else "nonsense"
-        short = edge_cases._short_reply(latest, reading)
+        short = edge_cases.short_reply(latest, reading)
         answer = (
             "yes"
             if short in edge_cases.HANDOFF_ACCEPTANCES

@@ -58,6 +58,8 @@ export interface Ticket {
   timeline: TimelineEntry[]
   /** Suggested reply content, one sentence per item. Staff pick the tone. */
   replyBody?: string[]
+  /** An email the customer shared in the chat when they had no reference. */
+  contactEmail?: string
 }
 
 export type DocumentType = 'Passport' | 'Visa copy' | 'Emirates ID'

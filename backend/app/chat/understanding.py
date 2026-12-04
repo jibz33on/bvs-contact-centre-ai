@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Literal
 
 from botocore.exceptions import ConnectTimeoutError, ReadTimeoutError
 
-from app.chat.edge_cases import NEW_ENQUIRY_LABEL, REF, is_new_enquiry
+from app.chat.edge_cases import EMAIL, NEW_ENQUIRY_LABEL, REF, is_new_enquiry
 from app.knowledge.faq import match_faq
 
 if TYPE_CHECKING:
@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 Intent = Literal[
     "greeting",
     "closing",
+    "small-talk",
     "new-enquiry",
     "status",
     "missing-documents",
@@ -36,6 +37,7 @@ Intent = Literal[
 INTENT_LABELS: dict[Intent, str] = {
     "greeting": "Greeting",
     "closing": "Thanks or goodbye",
+    "small-talk": "Small talk",
     "new-enquiry": NEW_ENQUIRY_LABEL,
     "status": "Application status",
     "missing-documents": "Missing documents",
@@ -114,6 +116,64 @@ REF_WEIGHT = 0.03
 MAX_CONFIDENCE = 0.97
 
 
+# --- Small talk: "I am going good" answers how they are; it is not a request. ---
+SMALL_TALK_WORD = re.compile(r"[a-z']+")
+# fmt: off
+SMALL_TALK_VOCABULARY = frozenset({
+    "hi", "hello", "hey", "i", "i'm", "im", "am", "all", "doing", "going", "feeling",
+    "pretty", "very", "really", "so", "quite", "just", "also", "too", "good", "great",
+    "fine", "well", "ok", "okay", "alright", "not", "bad", "thanks", "thank", "you",
+    "and", "how", "are", "about", "yourself", "u", "it's", "its", "is", "it", "nice",
+    "to", "meet", "wonderful", "fantastic", "amazing", "excellent", "awesome", "lovely",
+    "kind", "helpful", "the", "day", "today", "been", "what's", "whats", "up", "hows",
+    "how's", "things", "your", "you're", "youre", "much", "tired", "stressed", "meh",
+    "a", "bit", "thx", "cheers", "with", "me",
+})
+POSITIVE = frozenset({
+    "good", "great", "fine", "well", "alright", "wonderful", "fantastic", "amazing",
+    "excellent", "awesome", "lovely",
+})
+# fmt: on
+COMPLIMENT_WORDS = frozenset({"helpful", "kind", "lovely", "amazing", "awesome"})
+LOW_WORDS = frozenset({"tired", "stressed", "meh"})
+ASKS_HOW = re.compile(
+    r"how (?:are|r) (?:you|u)|how'?s it going|how are things|how about you|and you"
+    r"|what'?s up|how'?s your day|how is your day|you\?$"
+)
+NICE_TO_MEET = re.compile(r"nice to meet")
+
+
+def small_talk_words(text: str) -> list[str]:
+    return SMALL_TALK_WORD.findall(text.lower().replace("’", "'"))
+
+
+def is_low_mood(words: list[str]) -> bool:
+    if LOW_WORDS.intersection(words):
+        return True
+    for index, word in enumerate(words):
+        following = words[index + 1] if index + 1 < len(words) else ""
+        if word == "not" and following in POSITIVE:
+            return True
+        if word == "bad" and (index == 0 or words[index - 1] != "not"):
+            return True
+    return False
+
+
+def is_small_talk(text: str) -> bool:
+    words = small_talk_words(text)
+    if not words or not set(words) <= SMALL_TALK_VOCABULARY:
+        return False
+    lowered = " ".join(words)
+    return bool(
+        ASKS_HOW.search(text.lower().strip())
+        or NICE_TO_MEET.search(lowered)
+        or POSITIVE.intersection(words)
+        or COMPLIMENT_WORDS.intersection(words)
+        or "not bad" in lowered
+        or is_low_mood(words)
+    )
+
+
 @dataclass(frozen=True)
 class Understanding:
     intent: Intent
@@ -171,6 +231,8 @@ def understand_with_rules(message: str) -> Understanding:
     )
     if is_closing(text):
         return Understanding("closing", MAX_CONFIDENCE, ref, name)
+    if is_small_talk(text):
+        return Understanding("small-talk", MAX_CONFIDENCE)
     is_urgent = bool(URGENT.search(text))
     is_frustrated = bool(FRUSTRATED.search(text))
     if ARABIC.search(message):
@@ -193,8 +255,9 @@ def understand(
     message: str, history: tuple["ChatTurn", ...], nova: "NovaUnderstander | None"
 ) -> Understanding:
     """A model outage or invalid label must never prevent a chat reply."""
-    if is_closing(message):
-        return understand_with_rules(message)  # nothing for a model to add
+    if is_closing(message) or is_small_talk(message) or EMAIL.search(message):
+        # Nothing for a model to add, and an email address stays out of the model call.
+        return understand_with_rules(message)
     if nova is not None:
         try:
             return nova.classify(message, history)

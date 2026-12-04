@@ -40,17 +40,17 @@ def test_unknown_reference_and_mismatch_get_the_same_reply(client: TestClient) -
     assert unknown.actions == mismatch.actions == ()
 
 
-def test_no_reference_handoff_leaves_case_access_blocked(
+def test_no_reference_enquiry_leaves_case_access_blocked(
     client: TestClient, store: InMemorySessionStore
 ) -> None:
-    offer, handoff, status = conversation(
+    questions, handoff, status = conversation(
         client,
         "Aisha Khan, I don't have my reference",
         "I want to talk to a person",
         "Status please",
     )
 
-    assert any(chip.label == "Talk to a person" for chip in offer.chips)
+    assert "service" in questions.reply and not questions.actions
     assert handoff.actions[0].type == "escalate"
     assert handoff.actions[0].reason == "human"
     assert status.memory.ref is None and not status.actions
@@ -59,40 +59,40 @@ def test_no_reference_handoff_leaves_case_access_blocked(
     assert session is not None and session.memory.ref is None
 
 
-@pytest.mark.parametrize("answer", ["yes", "yes please", "Yes, please!", "ok", "sure"])
-def test_affirmative_accepts_the_no_reference_handoff(
-    client: TestClient, answer: str
+def test_no_reference_enquiry_collects_details_then_email_and_stays_locked(
+    client: TestClient,
 ) -> None:
-    offered, accepted, status = conversation(
-        client, "Aisha Khan, I don't have my reference", answer, "Status please"
+    questions, details, email = conversation(
+        client,
+        "Aisha Khan, I don't have my reference",
+        "Residence visa, last month",
+        "aisha@example.com",
     )
 
-    assert offered.reply.endswith("Would you like me to connect you with a person?")
-    assert not offered.actions
-    assert accepted.actions[0].type == "escalate"
-    assert accepted.actions[0].reason == "human"
-    assert accepted.actions[0].team == "Front desk"
-    assert all(turn.memory.ref is None for turn in (offered, accepted, status))
-    assert not status.actions and "passport copy" not in status.reply
+    assert not questions.actions and not details.actions
+    (action,) = email.actions
+    assert isinstance(action, EscalateAction)
+    assert action.reason == "case-lookup" and action.team == "Front desk"
+    assert action.contact_email == "aisha@example.com"
+    assert all(turn.memory.ref is None for turn in (questions, details, email))
+    assert "passport copy" not in email.reply
 
 
-@pytest.mark.parametrize("answer", ["no", "No, thanks!", "not now", "later"])
-def test_declining_the_verification_handoff_does_not_escalate_or_count_as_a_miss(
+@pytest.mark.parametrize("answer", ["no", "No, thanks!", "not now"])
+def test_declining_the_email_still_opens_the_enquiry_without_a_miss(
     client: TestClient, store: InMemorySessionStore, answer: str
 ) -> None:
-    offered, declined, unknown = conversation(
-        client, "Aisha Khan, I don't have my reference", answer, "no idea"
+    *_, declined = conversation(
+        client,
+        "Aisha Khan, I don't have my reference",
+        "Residence visa, last month, I need an update",
+        answer,
     )
 
-    assert offered.reply.endswith("Would you like me to connect you with a person?")
-    assert declined.reply == (
-        "No problem. If you find your reference, just send it here with your full name."
-    )
-    assert not declined.actions and declined.memory.ref is None
-    assert not unknown.actions
-    session = store.get(str(unknown.session_id))
-    assert session is not None
-    assert session.memory.escalation is None and session.memory.misunderstood == 1
+    (action,) = declined.actions
+    assert isinstance(action, EscalateAction) and action.contact_email is None
+    session = store.get(str(declined.session_id))
+    assert session is not None and session.memory.misunderstood == 0
 
 
 def test_a_pure_insult_gets_a_boundary_but_an_angry_complaint_is_handled(
@@ -175,10 +175,8 @@ def test_malformed_reference_prompts_again_without_losing_name_or_pending(
 ) -> None:
     _, typo = conversation(client, "My name is aisha khan. Status please.", malformed)
 
-    assert typo.reply == (
-        "That reference doesn't look quite right. It should look like BVS-12345. "
-        "Could you check and send it again?"
-    )
+    assert typo.reply.startswith("Thanks, Aisha. That reference")
+    assert "BVS-12345" in typo.reply and "confirmation email" in typo.reply
     assert typo.memory.name == "aisha khan" and typo.memory.pending == "status"
     assert not typo.actions and typo.memory.ref is None
     session = store.get(str(typo.session_id))

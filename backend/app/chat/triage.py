@@ -84,6 +84,14 @@ GENERAL_TRIAGE = MappingProxyType(
             "Customer wants help getting started.",
             "Reply in the chat",
         ),
+        "case-lookup": TriageResult(
+            "Application lookup",
+            "Medium",
+            "Front desk",
+            "No usable reference → Front desk lookup, Medium",
+            "Customer can't give a matching reference; find the file from the chat details.",
+            "Find the application, then reply",
+        ),
         "human": TriageResult(
             "General",
             "Medium",

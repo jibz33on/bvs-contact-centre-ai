@@ -132,9 +132,8 @@ def test_no_reference_handoff_never_exposes_candidates_or_unlocks_case_actions()
         )
 
         assert not repository.lookups
-        assert name.outcome == "ask_for_reference"
-        assert offer.outcome == "offer_verification_handoff"
-        assert offer.chips[0].label == "Talk to a person"
+        assert name.outcome == "introduction"
+        assert offer.outcome == "enquiry_questions"
         public_offers.append((offer.reply, offer.chips, offer.facts))
         assert handoff.actions[0].type == "escalate"
         assert handoff.actions[0].reason == "human"
@@ -148,12 +147,13 @@ def test_no_reference_handoff_never_exposes_candidates_or_unlocks_case_actions()
     assert all(offer == public_offers[0] for offer in public_offers)
 
 
-def test_no_reference_request_without_name_prompts_for_name_first() -> None:
-    first, offer = conversation("I don't have a reference", "Aisha Khan")
+def test_no_reference_request_without_name_asks_for_it_in_the_enquiry() -> None:
+    first, details = conversation("I don't have a reference", "Aisha Khan, visa, May")
 
-    assert first.outcome == "ask_for_name"
-    assert offer.outcome == "offer_verification_handoff"
-    assert_case_is_private(offer)
+    assert first.outcome == "enquiry_questions" and "full name" in first.reply
+    assert details.outcome == "enquiry_questions" and "kind of visa" in details.reply
+    assert details.memory.name == "Aisha Khan"
+    assert_case_is_private(details)
 
 
 def test_booking_persists_an_immutable_update_and_filters_the_new_current_slot() -> (
@@ -326,9 +326,9 @@ def test_affirmative_only_accepts_an_immediately_preceding_offer() -> None:
         "yes",
     )
 
-    assert offered.outcome == "offer_verification_handoff"
+    assert offered.outcome == "enquiry_questions"
     assert faq.outcome == "faq_answer"
-    assert answer.outcome == "not_understood" and not answer.actions
+    assert answer.outcome == "enquiry_questions" and not answer.actions
 
 
 def test_only_greetings_start_with_hello() -> None:

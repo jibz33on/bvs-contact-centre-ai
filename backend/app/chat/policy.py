@@ -4,16 +4,16 @@ from dataclasses import replace
 from typing import cast, get_args
 
 from app.cases.applications import Application, ApplicationRepository
-from app.chat import edge_cases, templates
+from app.chat import conversation, edge_cases, enquiry, templates
+from app.chat.enquiry import OpenEnquiry
 from app.chat.identity import (
     Identity,
     IdentityProblem,
+    name_beside_bad_reference,
     resolve_identity,
-    verified_application,
 )
 from app.chat.policy_result import PolicyResult, Turn
 from app.chat.schemas import (
-    AppointmentBookedAction,
     CaseIntent,
     Chip,
     EscalateAction,
@@ -22,11 +22,12 @@ from app.chat.schemas import (
     Understood,
 )
 from app.chat.session_store import Escalation, SessionMemory
+from app.chat.slots import FREE_SLOTS, handle_slot_reply
 from app.chat.triage import reply_within, triage
 from app.chat.understanding import INTENT_LABELS, Understanding
 from app.knowledge.faq import match_faq
 
-FREE_SLOTS = ("Thu 10 Dec, 11:30", "Fri 11 Dec, 09:00")
+__all__ = ["FREE_SLOTS", "PolicyResult", "decide"]
 CASE_INTENTS = get_args(CaseIntent)
 
 
@@ -36,9 +37,18 @@ def decide(
     memory: SessionMemory,
     repository: ApplicationRepository,
 ) -> PolicyResult:
-    booking = _book_offered_slot(message, memory, repository)
-    if booking is not None:
+    understanding = _person_first(message, understanding, memory)
+    if edge_cases.has_malformed_reference(message):
+        return _malformed_reference(message, understanding, memory, repository)
+    booking = handle_slot_reply(message, understanding, memory, repository)
+    if isinstance(booking, PolicyResult):
         return booking
+    step = enquiry.continue_enquiry(message, understanding, booking)
+    if isinstance(step, PolicyResult):
+        return step
+    if isinstance(step, OpenEnquiry):
+        return _open_enquiry(message, understanding, step)
+    memory = step
 
     reply = edge_cases.interpret_reply(message, understanding, memory)
     if isinstance(reply, PolicyResult):
@@ -77,63 +87,86 @@ def decide(
     return _route(message, turn, identity)
 
 
+def _person_first(
+    message: str, understanding: Understanding, memory: SessionMemory
+) -> Understanding:
+    """ "Can I speak to a person?" always wins, whatever the bot was waiting for.
+
+    Only a complaint about an already verified case keeps its own triage."""
+    if understanding.intent in ("human", "unsupported-language"):
+        return understanding
+    if not edge_cases.HUMAN_REQUEST.search(message):
+        return understanding
+    if understanding.intent == "complaint" and memory.ref is not None:
+        return understanding
+    return replace(understanding, intent="human")
+
+
+def _malformed_reference(
+    message: str,
+    understanding: Understanding,
+    memory: SessionMemory,
+    repository: ApplicationRepository,
+) -> PolicyResult:
+    """Explain the format kindly, keeping a name typed beside the mistyped reference."""
+    if memory.name is None:
+        memory = replace(memory, name=name_beside_bad_reference(message))
+    if memory.pending is None and memory.name is not None:
+        memory = replace(memory, pending=_case_intent(understanding.intent) or "status")
+    return edge_cases.malformed_reference_reply(message, memory)
+
+
+def _open_enquiry(
+    message: str, understanding: Understanding, step: OpenEnquiry
+) -> PolicyResult:
+    turn = Turn(Understood(intent="details", label=enquiry.ENQUIRY_LABEL), step.memory)
+    return _escalate(
+        message, turn, "case-lookup", None, contact=step.email, why=step.why
+    )
+
+
 def _verify_edge_details(
     message: str,
     understanding: Understanding,
     reply: PolicyResult,
     repository: ApplicationRepository,
 ) -> PolicyResult:
-    if understanding.source != "nova" or reply.outcome == "malformed_reference":
+    if understanding.source != "nova":
         return reply
     # A model edge label must not preserve a previous customer's verification.
     identity = resolve_identity(message, reply.memory, understanding, repository)
     return replace(reply, memory=identity.memory)
 
 
-def _book_offered_slot(
-    message: str, memory: SessionMemory, repository: ApplicationRepository
-) -> PolicyResult | None:
-    slot = next(
-        (s for s in memory.offered_slots if s.lower() == message.strip().lower()), None
-    )
-    application = verified_application(memory, repository) if slot else None
-    if not slot or application is None:
-        return None
-    updated = repository.update_appointment(application.ref, slot)
-    turn = Turn(
-        Understood(intent="slot-picked", label=f"Picked a slot · {slot}"),
-        replace(
-            memory,
-            misunderstood=0,
-            offered_slots=(),
-            pending=None,
-            was_nonsense=False,
-            new_enquiry_offered=False,
-        ),
-    )
-    return turn.answer(
-        "slot_booked",
-        templates.booked(updated.ref, slot),
-        {"ref": updated.ref, "appointment": slot},
-        (templates.FEES,),
-        (AppointmentBookedAction(ref=updated.ref, slot=slot),),
-    )
-
-
 def _route(message: str, turn: Turn, identity: Identity) -> PolicyResult:
     if identity.problem:
         return _identity_error(turn, identity.problem)
+    subject = conversation.topic(message)
+    if (
+        subject
+        and identity.application is None
+        and turn.memory.pending is None
+        and turn.understood.intent in ("unknown", "faq", "status", "details")
+    ):
+        return conversation.clarify(turn, subject)
     if _is_anonymous_urgent_request(turn):
         urgent = replace(turn, memory=replace(turn.memory, pending="status"))
         return _escalate(message, urgent, "urgent-travel", None)
 
+    introduced = (
+        conversation.introduce(message, turn) if identity.application is None else None
+    )
+    if introduced is not None:
+        return introduced
     intent = _active_intent(turn, identity.has_new_details)
     case_intent = _case_intent(intent)
     if case_intent and identity.application is None:
-        return _request_identity(turn, case_intent)
-    if intent not in ("greeting", "closing") and not _is_verification_handoff(
-        turn.memory, intent
-    ):
+        return _request_identity(message, turn, case_intent)
+    if intent not in (
+        "greeting",
+        "closing",
+        "small-talk",
+    ) and not _is_verification_handoff(turn.memory, intent):
         turn = replace(turn, memory=replace(turn.memory, pending=None))
     return _handle(message, turn, intent, identity.application)
 
@@ -144,7 +177,7 @@ def _identity_error(turn: Turn, problem: IdentityProblem) -> PolicyResult:
         "ref_not_found" if problem == "not-found" else "name_mismatch",
         templates.INVALID_DETAILS,
         {"verification": "failed"},
-        (templates.PERSON,),
+        (templates.ENQUIRY, templates.PERSON),
     )
 
 
@@ -181,16 +214,22 @@ def _is_verification_handoff(memory: SessionMemory, intent: str) -> bool:
     )
 
 
-def _request_identity(turn: Turn, pending: CaseIntent) -> PolicyResult:
+def _request_identity(message: str, turn: Turn, pending: CaseIntent) -> PolicyResult:
     turn = replace(turn, memory=replace(turn.memory, pending=pending))
     has_name = turn.memory.name is not None
-    if has_name and turn.memory.no_reference:
-        return edge_cases.offer_verification_handoff(turn)
+    if turn.memory.no_reference:
+        if turn.memory.escalation is not None:
+            return _escalate("", turn, "case-lookup", None)  # already with the team
+        return enquiry.start(turn, message)
     if not has_name and turn.understood.intent == "unknown":
         return edge_cases.retry_name(turn)
     return turn.answer(
         "ask_for_reference" if has_name else "ask_for_name",
-        templates.ask_for_details(has_name, pending == "complaint"),
+        templates.ask_for_details(
+            turn.memory.name,
+            turn.memory.candidate_ref is not None,
+            pending == "complaint",
+        ),
         {"prompt": "application reference" if has_name else "full name"},
         (templates.AISHA,),
     )
@@ -213,6 +252,17 @@ def _handle(
                 "closing",
                 templates.closing(turn.memory.name),
                 {"prompt": "anything else"},
+            )
+        case "small-talk":
+            rounds = turn.memory.small_talk + 1
+            memory = replace(turn.memory, small_talk=rounds)
+            return replace(turn, memory=memory).answer(
+                "small_talk",
+                conversation.small_talk_reply(
+                    message, rounds, memory.pending is not None
+                ),
+                {"prompt": "how can I help"},
+                templates.SAMPLE_CHIPS if rounds > 1 else (),
             )
         case "greeting":
             return turn.answer(
@@ -292,7 +342,12 @@ def _case_answer(turn: Turn, intent: str, application: Application) -> PolicyRes
 
 # Anonymous urgent travel can upgrade an earlier lower-priority handoff.
 def _escalate(
-    message: str, turn: Turn, reason: EscalationReason, application: Application | None
+    message: str,
+    turn: Turn,
+    reason: EscalationReason,
+    application: Application | None,
+    contact: str | None = None,
+    why: str | None = None,
 ) -> PolicyResult:
     existing = turn.memory.escalation
     is_anonymous_urgent = reason == "urgent-travel" and application is None
@@ -331,12 +386,18 @@ def _escalate(
         priority=result.priority,
         team=result.team,
         rule=result.rule,
-        why=result.why,
+        why=why or result.why,
         next_action=result.next_action,
+        contact_email=contact,
+    )
+    reply = (
+        enquiry.opened(turn.memory.name, result, has_email=contact is not None)
+        if reason == "case-lookup"
+        else templates.escalation(reason, result, turn.memory.name, application)
     )
     return replace(turn, memory=replace(turn.memory, escalation=escalation)).answer(
         "escalated",
-        templates.escalation(reason, result, turn.memory.name, application),
+        reply,
         facts,
         actions=(action, *_upload(application)),
     )

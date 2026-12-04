@@ -7,6 +7,7 @@ export function CustomerCard({ ticket, application }: { ticket: Ticket; applicat
     return (
       <Card title="Customer">
         <p className="muted">{ticket.customer} · no application reference given yet.</p>
+        {ticket.contactEmail && <p>Email shared in chat: {ticket.contactEmail}</p>}
       </Card>
     )
   }

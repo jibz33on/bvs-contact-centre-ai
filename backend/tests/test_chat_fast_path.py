@@ -31,7 +31,7 @@ def test_three_stable_warm_variants(message: str, memory: SessionMemory) -> None
     assert all(v.reply_source == "template" for v in variants)
     assert variants[0] == fast_reply(result, str(UUID(int=1)), 0)
     if result.outcome == "ask_for_reference":
-        assert all("Aisha" in v.reply and "five" in v.reply for v in variants)
+        assert all("Aisha" in v.reply and "BVS" in v.reply for v in variants)
 
 
 @pytest.mark.parametrize("flag", ["urgent", "frustrated"])

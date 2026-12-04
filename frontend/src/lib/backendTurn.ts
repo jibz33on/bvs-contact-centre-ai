@@ -56,6 +56,7 @@ function ticketFrom(escalation: Escalation, ctx: BackendTurnContext, memory: Cha
     tickets: ctx.tickets,
     now: ctx.now,
     newId: ctx.newId,
+    contactEmail: escalation.contactEmail ?? undefined,
   })
 }
 

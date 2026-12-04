@@ -23,7 +23,24 @@ REPLY_TEMPERATURE = 0.5
 FIXED_FOOTER = "\n\nSource: "
 # Replies Nova must never reword: the bilingual language handoff stays exact.
 FIXED_REASONS = frozenset({"unsupported-language"})
-FIXED_OUTCOMES = frozenset({"sensitive_number"})
+# When Nova had to add its own claims, the FAQ probably doesn't answer the question.
+NOT_SURE = (
+    "If that doesn't quite answer your question, our team can help with the rest."
+)
+# Small talk and option questions are already warm, and their chips must match the text.
+# Enquiry questions stay exact: live Nova turned "what's your email?" into a claim that
+# the enquiry was already open.
+FIXED_OUTCOMES = frozenset(
+    {
+        "sensitive_number",
+        "small_talk",
+        "introduction",
+        "clarify",
+        "confirm_slot_change",
+        "enquiry_questions",
+        "enquiry_email",
+    }
+)
 
 
 def _first_name(name: str | None) -> str | None:
@@ -125,6 +142,12 @@ class NovaResponder:
             logger.warning(
                 "chat reply fallback reason=%s outcome=%s", reason, result.outcome
             )
+            if reason == "fact_check" and result.outcome == "faq_answer":
+                return replace(
+                    result,
+                    reply=f"{draft}\n\n{NOT_SURE}{footer}",
+                    reply_fallback=True,
+                )
             return replace(result, reply_fallback=True)
         return replace(
             result,

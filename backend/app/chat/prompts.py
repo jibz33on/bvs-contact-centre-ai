@@ -23,6 +23,8 @@ Intent definitions:
 - greeting: opening salutation without a request; "Hello", "Good morning".
 - closing: only thanks or goodbye, with no new request; "thanks!", "ok bye".
   "Thanks, what about the fees?" is faq, not closing.
+- small-talk: friendly chat with no request; "I am going good", "how are you?",
+  "you're very helpful". Not a greeting when it answers how they are.
 - new-enquiry: wants to start using a service, not check an existing case;
   "I want to apply for a work visa", "how do I get my degree attested?".
 - status: checking an existing application's progress, including an implied enquiry;
@@ -48,6 +50,8 @@ Intent definitions:
 - abusive: an insult with no actual request; "you are an idiot".
   If there is also a request, label that request instead, even if it includes swearing.
 - unknown: unclear real words or uncertainty; "no idea", "I don't know what I mean".
+  A topic without a task is unknown too: "I need help with my visa" could mean
+  checking, applying or renewing, so Python asks which.
 
 Only fill name or ref if the customer wrote them in the LATEST message. Never
 guess or copy them from earlier turns, even after "yes". Keep name wording as typed.

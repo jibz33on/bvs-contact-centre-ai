@@ -6,21 +6,24 @@ from app.chat.session_store import Escalation
 from app.chat.triage import TriageResult, reply_within
 from app.knowledge.faq import FaqEntry
 
+REFERENCE_DIGITS = 5
 MENU = "I can check an application, tell you what is missing, move an appointment or answer a question."
 GREETING_QUESTION = "How can I help you today?"
 ASK_NAME = "What's your full name?"
 RETRY_NAME = "I need your full name to look this up."
-ASK_REFERENCE = "What's your application reference? It looks like BVS-12345."
+REFERENCE_HINT = "It's in your confirmation email and starts with BVS."
+ASK_DETAILS = (
+    "Could you share your full name and your application reference? "
+    f"{REFERENCE_HINT} If you don't have it handy, that's fine too."
+)
+ASK_REFERENCE = (
+    f"And your application reference? {REFERENCE_HINT} "
+    "If you don't have it, no problem, just say so."
+)
 INVALID_DETAILS = (
-    "I couldn't verify these details. Please check your full name and application "
-    "reference, or I can connect you with a person."
-)
-NO_REFERENCE_HANDOFF = (
-    "A staff member can help verify your identity. "
-    "Would you like me to connect you with a person?"
-)
-HANDOFF_DECLINED = (
-    "No problem. If you find your reference, just send it here with your full name."
+    "I couldn't find an application with those details. Could you double-check the "
+    "reference in your confirmation email? If it still doesn't match, no problem: "
+    "I can open an enquiry so our team can find it for you."
 )
 NONSENSE_FALLBACK = (
     "I'm not able to help with that. When you're ready, just tell me what you need."
@@ -41,10 +44,6 @@ OFF_TOPIC = (
 SENSITIVE_NUMBER_WARNING = (
     "For your security, please don't share card or ID numbers in this chat."
 )
-MALFORMED_REFERENCE = (
-    "That reference doesn't look quite right. It should look like BVS-12345. "
-    "Could you check and send it again?"
-)
 AISHA = Chip(
     label="Use Aisha's details",
     say="Aisha Khan, BVS-10234. My visa is 2 weeks late, this is unacceptable!",
@@ -59,6 +58,7 @@ RESCHEDULE = Chip(
 )
 FEES = Chip(label="Fees", say="How much does a visit visa cost?")
 PERSON = Chip(label="Talk to a person", say="I want to talk to a person")
+ENQUIRY = Chip(label="Open an enquiry", say="I don't have my reference")
 TOO_LONG = Chip(
     label="This is taking too long", say="This is taking too long, it has been 2 weeks!"
 )
@@ -74,10 +74,30 @@ def closing(name: str | None) -> str:
     return f"You're welcome{', ' + first if first else ''}! If there's anything else, just ask."
 
 
-def ask_for_details(has_name: bool, is_complaint: bool) -> str:
-    sorry = "I'm sorry to hear that. " if is_complaint else ""
-    question = ASK_REFERENCE if has_name else ASK_NAME
-    return f"{sorry}I can look into it right away. {question}"
+def ask_for_details(name: str | None, has_ref: bool, is_complaint: bool) -> str:
+    if name:
+        return f"{_thanks(name)}{ASK_REFERENCE}"
+    opening = (
+        "I'm sorry to hear that. I can look into it right away."
+        if is_complaint
+        else "Sure, I can check that for you."
+    )
+    question = "Could you share your full name?" if has_ref else ASK_DETAILS
+    return f"{opening} {question}"
+
+
+def malformed_reference(name: str | None, digits: int) -> str:
+    if digits < REFERENCE_DIGITS:
+        problem = "looks a digit or two short"
+    elif digits > REFERENCE_DIGITS:
+        problem = "has a digit too many"
+    else:
+        problem = "doesn't look quite right"
+    return (
+        f"{_thanks(name)}That reference {problem}. References are BVS followed by "
+        "five numbers, like BVS-12345. Could you check your confirmation email? "
+        "If you can't find it, just tell me and we'll find it another way."
+    )
 
 
 def _first_name(name: str | None) -> str:
@@ -204,6 +224,8 @@ def escalation(
                 f"Sorry, I'm still not sure what you need. I've passed this chat to {handed_to}, "
                 f"so a person can help. They will reply here {when}."
             )
+        case "case-lookup":
+            return f"I've opened an enquiry with {handed_to}. A person will reply here {when}."
         case "new-enquiry":
             return f"Of course. I've passed your enquiry to {handed_to}. A person will reply here {when}."
         case "human":

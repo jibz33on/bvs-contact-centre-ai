@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from app.cases.applications import Application, ApplicationRepository
-from app.chat.edge_cases import REF, has_wordlike_token
+from app.chat.edge_cases import REF, REFERENCE_ATTEMPT, has_wordlike_token
 from app.chat.session_store import SessionMemory
 from app.chat.understanding import Understanding, understand_with_rules
 
@@ -14,6 +14,14 @@ NO_REFERENCE = re.compile(
     r"\b(?:(?:don't|don’t|do not|don't think i|can't|can’t|cannot) (?:have|find|remember|know)"
     r"|(?:lost|forgot|forgotten)|(?:no|without))\s+(?:(?:my|the|an?|application)\s+)*"
     r"(?:application\s+)?reference\b",
+    re.IGNORECASE,
+)
+# Answers to "what's your reference?" that mean the customer doesn't have it.
+NO_REFERENCE_REPLY = re.compile(
+    r"(?:no,?\s+)?(?:i\s+)?(?:don'?t|do not|can'?t|cannot|couldn'?t)\s+"
+    r"(?:have|find|remember|know|recall)(?:\s+(?:it|that|one|this))?"
+    r"(?:\s+(?:sorry|unfortunately|right now|now|with me|handy))*"
+    r"|no idea|not sure|i lost it|lost it|i forgot|forgot it|i don'?t know",
     re.IGNORECASE,
 )
 EXPLICIT_NAME = re.compile(
@@ -123,13 +131,13 @@ def _name_next_to_reference(message: str) -> str | None:
                 continue
             candidate = " ".join(parts[-2:] if is_before else parts[:2])
             reading = understand_with_rules(candidate)
-        name = _plain_name(candidate)
+        name = plain_name(candidate)
         if name and reading.intent == "unknown" and not reading.urgent:
             return name
     return None
 
 
-def _plain_name(candidate: str) -> str | None:
+def plain_name(candidate: str) -> str | None:
     name = _valid_name(candidate)
     if (
         name
@@ -137,6 +145,12 @@ def _plain_name(candidate: str) -> str | None:
     ):
         return name
     return None
+
+
+def name_beside_bad_reference(message: str) -> str | None:
+    """The name in "Jibin Kunjumon BVS 1234", so a typo doesn't lose it."""
+    text = REFERENCE_ATTEMPT.sub(" ", message).strip(DETAIL_PUNCTUATION)
+    return plain_name(text)
 
 
 def _submitted_name(
@@ -159,7 +173,7 @@ def _submitted_name(
         return _valid_name(understanding.name)
     if understanding.name and memory.name is None and memory.pending:
         # A grounded name can be labelled details by Nova rather than unknown.
-        return _plain_name(understanding.name)
+        return plain_name(understanding.name)
     if (
         memory.name is None
         and memory.pending
@@ -172,7 +186,7 @@ def _submitted_name(
         )
         and not has_no_reference_message
     ):
-        return _plain_name(text)
+        return plain_name(text)
     return None
 
 
@@ -228,13 +242,26 @@ def _capture_details(
     return replace(memory, name=name)
 
 
+def _is_awaiting_reference(memory: SessionMemory) -> bool:
+    return (
+        memory.pending is not None
+        and memory.name is not None
+        and memory.ref is None
+        and memory.candidate_ref is None
+    )
+
+
 def resolve_identity(
     message: str,
     memory: SessionMemory,
     understanding: Understanding,
     repository: ApplicationRepository,
 ) -> Identity:
-    has_no_reference_message = bool(NO_REFERENCE.search(message))
+    has_no_reference_message = bool(NO_REFERENCE.search(message)) or (
+        _is_awaiting_reference(memory)
+        and NO_REFERENCE_REPLY.fullmatch(message.strip(" .!,").replace("’", "'"))
+        is not None
+    )
     captured = _capture_details(
         message, memory, understanding, has_no_reference_message
     )
@@ -263,3 +290,22 @@ def resolve_identity(
         captured, name=application.name, ref=application.ref, candidate_ref=None
     )
     return Identity(verified, application, has_new_details=True)
+
+
+BARE_REFERENCE = re.compile(r"(?<![\w-])([0-9]{5})(?![\w-])")
+
+
+def forgive_reference(message: str, memory: SessionMemory) -> str:
+    """Read one bare five-digit number as BVS-xxxxx when a reference is expected.
+
+    "bvs 10234" and "BVS10234" already match REF. A bare number only counts while a
+    case request is pending and no reference is verified, so "10234" alone is not a
+    reference at the start of a chat."""
+    if memory.pending is None or memory.ref is not None:
+        return message
+    if REF.search(message) or REFERENCE_ATTEMPT.search(message):
+        return message
+    numbers = BARE_REFERENCE.findall(message)
+    if len(numbers) != 1:
+        return message
+    return BARE_REFERENCE.sub(lambda match: f"BVS-{match[1]}", message)

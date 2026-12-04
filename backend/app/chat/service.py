@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 from app.cases.applications import ApplicationRepository, InMemoryApplicationRepository
 from app.chat import edge_cases
 from app.chat.fast_replies import fast_reply
+from app.chat.identity import forgive_reference
 from app.chat.nova_reply import NovaResponder
 from app.chat.nova_understanding import NovaUnderstander
 from app.chat.policy import PolicyResult, decide
@@ -19,6 +20,7 @@ from app.chat.understanding import understand, understand_with_rules
 logger = logging.getLogger(__name__)
 
 LOCK_STRIPES = 64
+EMAIL_MARKER = "[email shared]"
 
 
 class StripedLocks:
@@ -107,9 +109,10 @@ class ChatService:
         result: PolicyResult,
     ) -> None:
 
+        # An email reaches the enquiry action only; history (sent to Nova) keeps a marker.
         turns = (
             *session.turns,
-            ChatTurn("customer", message),
+            ChatTurn("customer", edge_cases.EMAIL.sub(EMAIL_MARKER, message)),
             ChatTurn("assistant", response.reply),
         )
         self._store.save(
@@ -135,6 +138,10 @@ class ChatService:
     def _reply(
         self, session: ChatSession, message: str, *, model_message: str | None = None
     ) -> PolicyResult:
+        message = forgive_reference(message, session.memory)
+        model_message = (
+            forgive_reference(model_message, session.memory) if model_message else None
+        )
         reading = (
             understand(model_message or message, session.turns, self._nova)
             if self._nova is not None

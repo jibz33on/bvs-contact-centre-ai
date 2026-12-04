@@ -83,7 +83,7 @@ def test_nova_edge_labels_drive_existing_policy(intent: str, outcome: str) -> No
     assert result.outcome == outcome and not result.actions
 
 
-@pytest.mark.parametrize("offer", ["new", "verification"])
+@pytest.mark.parametrize("offer", ["new"])
 @pytest.mark.parametrize("answer", ["yes", "no"])
 def test_nova_handoff_answer_still_needs_a_pending_offer(
     offer: str, answer: str
@@ -91,7 +91,6 @@ def test_nova_handoff_answer_still_needs_a_pending_offer(
     reading = Understanding("unknown", source="nova", answer=answer)
     memory = SessionMemory(
         new_enquiry_offered=offer == "new",
-        no_reference="handoff_offered" if offer == "verification" else None,
     )
     repository = InMemoryApplicationRepository()
     result = decide(

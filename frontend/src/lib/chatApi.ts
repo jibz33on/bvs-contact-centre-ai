@@ -12,7 +12,14 @@ export interface ChatRequestBody {
   clientMessageId: string
 }
 
-export type EscalationReason = 'complaint' | 'urgent-travel' | 'human' | 'unsupported-language' | 'not-understood' | 'new-enquiry'
+export type EscalationReason =
+  | 'complaint'
+  | 'urgent-travel'
+  | 'human'
+  | 'unsupported-language'
+  | 'not-understood'
+  | 'new-enquiry'
+  | 'case-lookup'
 
 export type BackendAction =
   | {
@@ -24,6 +31,8 @@ export type BackendAction =
       rule: string
       why: string
       nextAction: string
+      /** Only for an enquiry without a reference: how the Front desk can reach the customer. */
+      contactEmail?: string | null
     }
   | { type: 'appointmentBooked'; ref: string; slot: string }
   | { type: 'requestUpload'; ref: string; document: string }
