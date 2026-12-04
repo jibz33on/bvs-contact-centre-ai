@@ -1,5 +1,4 @@
-// Keeps the demo state across page reloads, so a reviewer can switch between
-// the customer and staff views without losing what they did.
+// Keeps staff-console data across reloads while starting a fresh customer chat.
 import { createInitialState, STATE_VERSION } from './caseReducer'
 import type { CaseState } from './types'
 
@@ -30,7 +29,9 @@ export function loadState(store: KeyValueStore): CaseState {
   try {
     const raw = store.getItem(STORAGE_KEY)
     const parsed: unknown = raw ? JSON.parse(raw) : null
-    return looksLikeState(parsed) ? parsed : createInitialState()
+    return looksLikeState(parsed)
+      ? { ...parsed, chat: createInitialState().chat }
+      : createInitialState()
   } catch {
     // Blocked storage or corrupt data: the demo still works, it just starts fresh.
     return createInitialState()

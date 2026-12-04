@@ -1,3 +1,4 @@
+import type { CaseState } from './types'
 import { describe, expect, it } from 'vitest'
 import { createInitialState } from './caseReducer'
 import { loadState, saveState, STORAGE_KEY, type KeyValueStore } from './storage'
@@ -18,6 +19,31 @@ describe('storage', () => {
     saveState(store, state)
 
     expect(loadState(store)).toEqual(state)
+  })
+
+  it('clears saved chat while preserving staff-console data', () => {
+    const store = memoryStore()
+    const initial = createInitialState()
+    const saved: CaseState = {
+      ...initial,
+      tickets: [{ ...initial.tickets[0], subject: 'Saved customer enquiry' }],
+      documents: initial.documents.slice(0, 1),
+      events: [{ id: 'saved-event', text: 'Enquiry opened', at: '2026-12-04' }],
+      seenEvents: 1,
+      applicationChanges: { 'BVS-10234': { status: 'In review' } },
+      call: { step: 2, ticketId: 'saved-ticket' },
+      chat: {
+        messages: [{ id: 'saved-message', from: 'customer', text: 'hello', at: '2026-12-04' }],
+        chips: [{ label: 'Check status', say: 'check status' }],
+        unreadReplies: 2,
+        memory: { sessionId: 'old-session', name: 'Aisha Khan', pending: 'status', misunderstood: 1 },
+      },
+    }
+
+    saveState(store, saved)
+
+    expect(loadState(store)).toEqual({ ...saved, chat: initial.chat })
+    expect(saved.chat.memory.sessionId).toBe('old-session')
   })
 
   it('starts fresh when nothing is saved', () => {
