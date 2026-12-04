@@ -42,7 +42,7 @@ export function RejectionsChart({ metrics }: { metrics: DashboardMetrics }) {
 
   const unit = metrics.period === 7 ? 'per day' : 'per week'
   return (
-    <Card title="Document rejections" action={<span className="small muted">By reason, {unit}</span>}>
+    <Card title="Document rejections" action={<span className="small muted">By reason, {unit} · last {metrics.period} days</span>}>
       <ChartCanvas config={config} label={`Rejected or flagged documents ${unit}, split by reason: expired, unreadable, name mismatch, number check failed`} />
       <DataTable labels={labels} series={rows} />
     </Card>

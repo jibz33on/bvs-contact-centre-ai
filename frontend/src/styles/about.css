@@ -4,6 +4,12 @@
   gap: 16px;
 }
 
+.about > *,
+.about-pair > * {
+  /* Let the wide table scroll inside its box instead of stretching the page. */
+  min-width: 0;
+}
+
 .about .card {
   margin-bottom: 0;
 }

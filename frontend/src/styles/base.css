@@ -84,3 +84,29 @@ button {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* Hidden until a keyboard user tabs to it, then it jumps past the top bar. */
+.skip-link {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+/* Focus moves to the page content on navigation; it needs no visible ring. */
+#main:focus {
+  outline: none;
+}
+
+.nowrap {
+  white-space: nowrap;
+}

@@ -270,11 +270,19 @@
     position: static;
     flex-direction: row;
     overflow-x: auto;
-    padding: 10px 12px 0;
+    padding: 10px 8px 0;
   }
 
   .sidebar a {
+    gap: 4px;
+    padding: 8px;
+    font-size: 14px;
     white-space: nowrap;
+  }
+
+  /* Labels alone, so all four staff pages fit across a phone screen. */
+  .sidebar a svg {
+    display: none;
   }
 
   .staff-main {

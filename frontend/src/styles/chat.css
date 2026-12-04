@@ -1,6 +1,10 @@
-/* Customer chat widget. */
+/* Customer chat widget (a <dialog>, so the browser's own dialog spacing is reset). */
 .chat {
   position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  color: inherit;
   right: 28px;
   bottom: 28px;
   z-index: 50;
@@ -13,6 +17,10 @@
   border-radius: 18px;
   background: #fff;
   box-shadow: 0 24px 60px rgb(17 24 39 / 20%);
+}
+
+.chat:not([open]) {
+  display: none;
 }
 
 .chat-head {
@@ -194,7 +202,9 @@
   .chat {
     inset: 0;
     width: auto;
+    max-width: none;
     height: auto;
+    max-height: none;
     border-radius: 0;
   }
 }

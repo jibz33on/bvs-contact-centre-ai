@@ -329,6 +329,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* Clear the sticky top bar when a picked set is scrolled into view. */
+  .documents .stack {
+    scroll-margin-top: calc(var(--topbar-height) + 12px);
+  }
+
   .tiles {
     grid-template-columns: minmax(0, 1fr);
   }

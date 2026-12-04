@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { SAMPLE_CHIPS } from '../../lib/assistant'
 import { Icon, type IconName } from '../../ui/Icon'
+import { usePageTitle } from '../../ui/usePageTitle'
 import { CallDialog } from '../call/CallDialog'
 import { ChatWidget } from '../chat/ChatWidget'
 import { useChat } from '../chat/useChat'
@@ -14,6 +15,7 @@ const TOPICS: ReadonlyArray<{ icon: IconName; title: string; text: string; ask: 
 ]
 
 export function PortalPage() {
+  usePageTitle('Help centre')
   const { chat, send } = useChat()
   const [isChatOpen, setChatOpen] = useState(false)
   const [isCallOpen, setCallOpen] = useState(false)
@@ -31,7 +33,7 @@ export function PortalPage() {
   }
 
   return (
-    <main className="portal">
+    <main id="main" tabIndex={-1} className="portal">
       <section className="hero">
         <span className="eyebrow">Customer help centre</span>
         <h1>How can we help today?</h1>

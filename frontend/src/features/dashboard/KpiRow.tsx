@@ -13,9 +13,9 @@ export function KpiRow({ metrics, overdue }: { metrics: DashboardMetrics; overdu
   const { totals, response } = metrics
   const aiShare = Math.round((metrics.resolvedByAi / totals.requests) * 100)
   return (
-    <div className="kpis">
+    <div className="kpis" role="group" aria-label={`Totals for the last ${metrics.period} days`}>
       <div className="kpi">
-        <span className="muted">Total requests</span>
+        <span className="muted">Requests · last {metrics.period} days</span>
         <b>{fmt(totals.requests)}</b>
         <span className="small muted">
           {fmt(totals.chat)} chat · {fmt(totals.phone)} calls · {fmt(totals.email)} email

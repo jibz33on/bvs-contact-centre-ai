@@ -1,17 +1,27 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Outlet, useLocation } from 'react-router'
+import { pageKey } from './pageKey'
 import { TopBar } from './TopBar'
 
 export function Shell() {
-  const { pathname } = useLocation()
+  const page = pageKey(useLocation().pathname)
+  const isFirstPage = useRef(true)
 
-  // A new page should open at the top, not where the last one was scrolled.
+  // A new page opens at the top, and keyboard and screen reader users start at its content.
   useEffect(() => {
     window.scrollTo(0, 0)
-  }, [pathname])
+    if (isFirstPage.current) {
+      isFirstPage.current = false
+      return
+    }
+    document.getElementById('main')?.focus({ preventScroll: true })
+  }, [page])
 
   return (
     <>
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
       <TopBar />
       <Outlet />
       <footer className="disclaimer">

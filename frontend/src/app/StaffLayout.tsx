@@ -37,7 +37,7 @@ export function StaffLayout() {
           </NavLink>
         ))}
       </nav>
-      <main className="staff-main">
+      <main id="main" tabIndex={-1} className="staff-main">
         <Outlet />
       </main>
     </div>

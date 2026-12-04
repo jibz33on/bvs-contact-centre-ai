@@ -13,13 +13,13 @@ export function TicketTable({ tickets }: { tickets: Ticket[] }) {
       <table className="table">
         <thead>
           <tr>
-            <th>Ticket</th>
-            <th>Customer</th>
-            <th>Category</th>
-            <th>Priority</th>
-            <th>Team</th>
-            <th>Status</th>
-            <th>Due</th>
+            <th scope="col">Ticket</th>
+            <th scope="col">Customer</th>
+            <th scope="col" className="wide-only">Category</th>
+            <th scope="col">Priority</th>
+            <th scope="col" className="wide-only">Team</th>
+            <th scope="col" className="wide-only">Status</th>
+            <th scope="col">Due</th>
           </tr>
         </thead>
         <tbody>
@@ -35,15 +35,15 @@ export function TicketTable({ tickets }: { tickets: Ticket[] }) {
                 {t.customer}
                 <div className="muted small">{t.ref ?? 'No reference'}</div>
               </td>
-              <td>{t.category}</td>
+              <td className="wide-only">{t.category}</td>
               <td>
                 <PriorityPill priority={t.priority} />
               </td>
-              <td>{t.team}</td>
-              <td>
+              <td className="wide-only">{t.team}</td>
+              <td className="wide-only">
                 <StatusPill status={t.status} />
               </td>
-              <td className={isOverdue(t) ? 'text-bad' : 'muted'}>{t.due}</td>
+              <td className={`nowrap ${isOverdue(t) ? 'text-bad' : 'muted'}`}>{t.due}</td>
             </tr>
           ))}
         </tbody>

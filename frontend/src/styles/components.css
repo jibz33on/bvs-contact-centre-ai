@@ -458,6 +458,11 @@ select {
 }
 
 @media (max-width: 720px) {
+  /* Columns a phone drops; the tabs and the ticket page still show them. */
+  .wide-only {
+    display: none;
+  }
+
   .kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

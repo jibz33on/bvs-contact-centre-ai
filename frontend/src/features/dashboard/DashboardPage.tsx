@@ -54,7 +54,7 @@ export function DashboardPage() {
       <KpiRow metrics={metrics} overdue={overdue} />
       <div className="dash-grid">
         <RequestsChart metrics={metrics} />
-        <Card title="Categories" action={<span className="small muted">Click one to see its tickets</span>}>
+        <Card title="Categories" action={<span className="small muted">Last {period} days · click one for its tickets</span>}>
           <BarList
             items={metrics.categories.map((c) => ({ label: c.name, count: c.count, to: `/staff/tickets?cat=${encodeURIComponent(c.name)}` }))}
           />

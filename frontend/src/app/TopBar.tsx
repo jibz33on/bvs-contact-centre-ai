@@ -16,7 +16,7 @@ export function TopBar() {
 
   return (
     <header className="topbar">
-      <Link to="/" className="logo">
+      <Link to="/" className="logo" aria-label="Contact Centre AI, customer help centre">
         <span className="logo-mark">
           <Icon name="logo" />
         </span>
@@ -33,7 +33,7 @@ export function TopBar() {
         </NavLink>
       </nav>
 
-      <button type="button" className="btn btn-quiet topbar-restart" onClick={restart}>
+      <button type="button" className="btn btn-quiet topbar-restart" onClick={restart} aria-label="Restart demo">
         <Icon name="restart" size={16} />
         <span>Restart demo</span>
       </button>
