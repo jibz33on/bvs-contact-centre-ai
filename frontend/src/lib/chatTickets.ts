@@ -3,12 +3,16 @@
 import type { ActivityEvent, Application, CaseAction, Channel, Message, Priority, Ticket } from '../store/types'
 import { dueText, triage, type TriageReason, type TriageResult } from './triage'
 
-const SUBJECTS: Record<TriageReason, (app?: Application) => string> = {
+/** Why a ticket was opened: the triage reasons, plus a new enquiry decided by the backend. */
+export type TicketReason = TriageReason | 'new-enquiry'
+
+const SUBJECTS: Record<TicketReason, (app?: Application) => string> = {
   complaint: (app) => (app?.daysOpen ? `Delayed ${app.service.toLowerCase()} complaint` : 'Complaint from chat'),
   'urgent-travel': (app) => `Urgent travel, ${app?.service.toLowerCase() ?? 'application'} not ready`,
   human: () => 'Customer asked for a person',
   'unsupported-language': () => 'Message in Arabic',
   'not-understood': () => 'Chat the assistant could not understand',
+  'new-enquiry': () => 'New enquiry from chat',
 }
 
 const REPLY_HOURS: Record<Priority, number> = { High: 2, Medium: 4, Low: 8 }
@@ -19,7 +23,7 @@ export function nextTicketId(tickets: readonly Ticket[]): string {
   return String(highest + 1)
 }
 
-function replyBody(reason: TriageReason, result: TriageResult, app?: Application): string[] {
+function replyBody(reason: TicketReason, result: TriageResult, app?: Application): string[] {
   if (result.team === 'Finance') {
     return ['I am sorry for the wait for your refund.', 'I am checking the payment date and will confirm it today.']
   }
@@ -43,7 +47,9 @@ function replyBody(reason: TriageReason, result: TriageResult, app?: Application
 }
 
 export interface ChatTicketInput {
-  reason: TriageReason
+  reason: TicketReason
+  /** A decision already made by the backend; otherwise the browser triages the case. */
+  triage?: TriageResult
   text: string
   customerName?: string
   application?: Application
@@ -58,12 +64,12 @@ export interface ChatTicketInput {
 
 function acknowledgement(channel: Channel, app?: Application): string {
   if (channel === 'Phone') return app ? `SMS acknowledgement sent to ${app.phone}` : 'Acknowledgement given on the call'
-  return app ? `Acknowledgement email sent to ${app.email}` : 'Acknowledgement shown in the chat'
+  return 'Acknowledgement shown in the chat'
 }
 
 export function createChatTicket(input: ChatTicketInput): { ticket: Ticket; actions: CaseAction[] } {
   const { reason, application: app, now } = input
-  const result = triage({ reason, text: input.text, application: app })
+  const result = input.triage ?? triage({ reason: reason === 'new-enquiry' ? 'human' : reason, text: input.text, application: app })
   const id = nextTicketId(input.tickets)
   const link = `/staff/tickets/${id}`
   const sure = input.confidence === null ? '' : ` · ${Math.round(input.confidence * 100)}%`

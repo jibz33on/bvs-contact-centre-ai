@@ -1,0 +1,77 @@
+"""Immutable turn and result types shared by the chat decision modules."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Literal
+
+from app.chat.schemas import ChatAction, Chip, Understood
+from app.chat.session_store import SessionMemory
+
+Outcome = Literal[
+    "greeting",
+    "closing",
+    "ask_for_name",
+    "ask_for_reference",
+    "offer_verification_handoff",
+    "verification_handoff_declined",
+    "status_answer",
+    "missing_documents",
+    "offer_slots",
+    "slot_booked",
+    "faq_answer",
+    "faq_not_found",
+    "escalated",
+    "already_escalated",
+    "ref_not_found",
+    "name_mismatch",
+    "not_understood",
+    "nonsense",
+    "abuse_boundary",
+    "off_topic",
+    "malformed_reference",
+    "sensitive_number",
+    "new_enquiry",
+    "new_enquiry_declined",
+]
+
+
+@dataclass(frozen=True)
+class PolicyResult:
+    reply: str
+    understood: Understood
+    memory: SessionMemory
+    chips: tuple[Chip, ...]
+    actions: tuple[ChatAction, ...]
+    outcome: Outcome
+    facts: Mapping[str, str]
+    understood_by: Literal["nova", "rules"] = "rules"
+    # How the wording was produced (Stage 4). The decision and facts never change.
+    reply_source: Literal["nova", "template"] = "template"
+    reply_model: str | None = None
+    reply_latency_ms: int = 0
+    reply_fallback: bool = False
+
+
+@dataclass(frozen=True)
+class Turn:
+    understood: Understood
+    memory: SessionMemory
+
+    def answer(
+        self,
+        outcome: Outcome,
+        reply: str,
+        facts: Mapping[str, str],
+        chips: tuple[Chip, ...] = (),
+        actions: tuple[ChatAction, ...] = (),
+    ) -> PolicyResult:
+        return PolicyResult(
+            reply,
+            self.understood,
+            self.memory,
+            chips,
+            actions,
+            outcome,
+            MappingProxyType(dict(facts)),
+        )

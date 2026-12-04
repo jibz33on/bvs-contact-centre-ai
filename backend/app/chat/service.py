@@ -1,0 +1,177 @@
+"""Process one chat turn, preserving the session, retry response and bounded history."""
+
+import logging
+import threading
+from collections.abc import Callable
+from dataclasses import replace
+from uuid import UUID, uuid4
+
+from app.cases.applications import ApplicationRepository, InMemoryApplicationRepository
+from app.chat import edge_cases
+from app.chat.fast_replies import fast_reply
+from app.chat.nova_reply import NovaResponder
+from app.chat.nova_understanding import NovaUnderstander
+from app.chat.policy import PolicyResult, decide
+from app.chat.schemas import ChatRequest, ChatResponse, MemoryOut, ReplyMeta
+from app.chat.session_store import ChatSession, ChatTurn, SessionStore
+from app.chat.understanding import understand, understand_with_rules
+
+logger = logging.getLogger(__name__)
+
+LOCK_STRIPES = 64
+
+
+class StripedLocks:
+    """A fixed pool of locks; a key always maps to the same one. Memory stays constant however
+    many sessions there are, at the cost of two sessions occasionally sharing a lock."""
+
+    def __init__(self, stripes: int = LOCK_STRIPES) -> None:
+        self._locks = tuple(threading.Lock() for _ in range(stripes))
+
+    def lock_for(self, key: str) -> threading.Lock:
+        return self._locks[hash(key) % len(self._locks)]
+
+
+class ChatService:
+    def __init__(
+        self,
+        store: SessionStore,
+        history_turns: int,
+        new_id: Callable[[], UUID] = uuid4,
+        *,
+        repository: ApplicationRepository | None = None,
+        nova: NovaUnderstander | None = None,
+        responder: NovaResponder | None = None,
+    ) -> None:
+        self._store = store
+        self._nova = nova
+        self._responder = responder
+        self._repository = (
+            repository if repository is not None else InMemoryApplicationRepository()
+        )
+        # One turn = a customer message + the reply, so keep twice as many messages.
+        self._max_messages = history_turns * 2
+        self._new_id = new_id
+        self._locks = StripedLocks()
+
+    def handle(self, request: ChatRequest) -> ChatResponse:
+        if request.session_id is None:
+            return self._handle(request)  # a brand-new session: nothing to race with
+        # One message at a time per session, so a double-submit or two quick messages can't
+        # lose or duplicate a turn. Other sessions are not blocked.
+        with self._locks.lock_for(str(request.session_id)):
+            return self._handle(request)
+
+    def _handle(self, request: ChatRequest) -> ChatResponse:
+        message_id = str(request.client_message_id)
+        existing = (
+            self._store.get(str(request.session_id)) if request.session_id else None
+        )
+        if (
+            existing
+            and existing.last_message_id == message_id
+            and existing.last_response
+        ):
+            return existing.last_response  # a retry: same reply, no new turn
+
+        session = existing or ChatSession(id=str(self._new_id()))
+        is_new = existing is None
+        message = edge_cases.redact_sensitive_numbers(request.message)
+        if message != request.message:
+            result = self._redacted_reply(session, message)
+        else:
+            result = self._reply(session, message)
+        response = _response(session.id, result, is_new)
+        self._save_turn(session, message, message_id, response, result)
+        logger.info(
+            "chat turn",
+            extra={
+                "fields": {
+                    "intent": result.understood.intent,
+                    "outcome": result.outcome,
+                    "source": response.meta.source,
+                    "reply_fallback": response.meta.fallback,
+                    "new_session": is_new,
+                    "message_chars": len(request.message),
+                }
+            },
+        )
+        return response
+
+    def _save_turn(
+        self,
+        session: ChatSession,
+        message: str,
+        message_id: str,
+        response: ChatResponse,
+        result: PolicyResult,
+    ) -> None:
+
+        turns = (
+            *session.turns,
+            ChatTurn("customer", message),
+            ChatTurn("assistant", response.reply),
+        )
+        self._store.save(
+            replace(
+                session,
+                turns=turns[-self._max_messages :],
+                memory=result.memory,
+                last_message_id=message_id,
+                last_response=response,
+            )
+        )
+
+    def _redacted_reply(self, session: ChatSession, message: str) -> PolicyResult:
+        # Keep the marker in history, but don't treat it as customer intent or a name.
+        remaining = message.replace(edge_cases.REDACTED, " ")
+        normal = (
+            self._reply(session, remaining, model_message=message)
+            if any(character.isalnum() for character in remaining)
+            else None
+        )
+        return edge_cases.sensitive_number_reply(session.memory, normal)
+
+    def _reply(
+        self, session: ChatSession, message: str, *, model_message: str | None = None
+    ) -> PolicyResult:
+        reading = (
+            understand(model_message or message, session.turns, self._nova)
+            if self._nova is not None
+            else understand_with_rules(message)
+        )
+        result = replace(
+            decide(message, reading, session.memory, self._repository),
+            understood_by=reading.source,
+        )
+        if self._responder is None:
+            return result
+        quick = fast_reply(result, session.id, len(session.turns) // 2)
+        if quick is not None:
+            return quick
+        return self._responder.phrase(result, session.turns, model_message or message)
+
+
+def _response(session_id: str, result: PolicyResult, is_new: bool) -> ChatResponse:
+    memory = result.memory
+    return ChatResponse(
+        session_id=UUID(session_id),
+        reply=result.reply,
+        understood=result.understood,
+        memory=MemoryOut(
+            name=memory.name,
+            ref=memory.ref,
+            pending=memory.pending,
+            offered_slots=memory.offered_slots,
+        ),
+        chips=result.chips,
+        actions=result.actions,
+        meta=ReplyMeta(
+            source=result.reply_source,
+            understood_by=result.understood_by,
+            model_id=result.reply_model,
+            fallback=result.reply_fallback,
+            latency_ms=result.reply_latency_ms,
+            new_session=is_new,
+        ),
+    )

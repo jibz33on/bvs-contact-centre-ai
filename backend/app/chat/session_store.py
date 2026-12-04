@@ -1,0 +1,117 @@
+"""Where chat sessions live between messages.
+
+A session is the server's memory of one conversation: the recent turns that are sent to the
+model, and the facts captured so far. Sessions are immutable values: every change saves a new
+copy. The in-memory store is enough for the single-process demo; sessions are lost when the
+server restarts, and the chat starts over. A Postgres store can replace it behind the same
+SessionStore interface.
+"""
+
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Literal, Protocol
+
+from app.chat.schemas import CaseIntent, ChatResponse, EscalationReason, Priority, Team
+
+Role = Literal["customer", "assistant"]
+NoReferenceState = Literal["reported", "handoff_offered"]
+
+
+@dataclass(frozen=True)
+class ChatTurn:
+    role: Role
+    text: str
+
+
+@dataclass(frozen=True)
+class Escalation:
+    reason: EscalationReason
+    team: Team
+    priority: Priority
+
+
+@dataclass(frozen=True)
+class SessionMemory:
+    name: str | None = None
+    ref: str | None = None
+    pending: CaseIntent | None = None
+    offered_slots: tuple[str, ...] = ()
+    misunderstood: int = 0
+    escalation: Escalation | None = None
+    # Only verified references go into ref. This one can wait privately for a name.
+    candidate_ref: str | None = None
+    no_reference: NoReferenceState | None = None
+    was_nonsense: bool = False
+    new_enquiry_offered: bool = False
+
+
+@dataclass(frozen=True)
+class ChatSession:
+    id: str
+    turns: tuple[ChatTurn, ...] = ()
+    memory: SessionMemory = field(default_factory=SessionMemory)
+    # The last message handled, so a retried request gets the same reply instead of a new turn.
+    last_message_id: str | None = None
+    last_response: ChatResponse | None = None
+
+
+class SessionStore(Protocol):
+    def get(self, session_id: str) -> ChatSession | None: ...
+    def save(self, session: ChatSession) -> None: ...
+
+
+@dataclass(frozen=True)
+class _Entry:
+    session: ChatSession
+    last_used: float
+
+
+class InMemorySessionStore:
+    """Sessions in a dict, forgotten after `ttl_seconds` without activity. At most `max_sessions`
+    are kept (the least recently used goes first), so memory use has a fixed ceiling."""
+
+    def __init__(
+        self,
+        ttl_seconds: float,
+        max_sessions: int,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._ttl = ttl_seconds
+        self._max = max_sessions
+        self._clock = clock
+        self._entries: dict[str, _Entry] = {}
+        self._lock = threading.Lock()  # FastAPI runs sync endpoints on a thread pool
+
+    def get(self, session_id: str) -> ChatSession | None:
+        with self._lock:
+            now = self._clock()
+            entry = self._entries.get(session_id)
+            if entry is None:
+                return None
+            if now - entry.last_used > self._ttl:
+                del self._entries[session_id]
+                return None
+            self._entries[session_id] = _Entry(entry.session, now)
+            return entry.session
+
+    def save(self, session: ChatSession) -> None:
+        with self._lock:
+            now = self._clock()
+            self._drop_expired(now)
+            if session.id not in self._entries and len(self._entries) >= self._max:
+                oldest = min(
+                    self._entries, key=lambda key: self._entries[key].last_used
+                )
+                del self._entries[oldest]
+            self._entries[session.id] = _Entry(session, now)
+
+    def _drop_expired(self, now: float) -> None:
+        expired = [
+            key
+            for key, entry in self._entries.items()
+            if now - entry.last_used > self._ttl
+        ]
+        for key in expired:
+            del self._entries[key]

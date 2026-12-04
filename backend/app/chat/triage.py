@@ -1,0 +1,130 @@
+"""Apply the demo's triage rules and response times to staff handoffs."""
+
+import re
+from dataclasses import dataclass
+from types import MappingProxyType
+
+from app.cases.applications import Application
+from app.chat.schemas import EscalationReason, Priority, Team
+
+REPLY_HOURS = MappingProxyType({"High": 2, "Medium": 4, "Low": 8})
+LONG_DELAY_DAYS = 10
+PAYMENT_WORDS = re.compile(r"refund|payment|paid|charge|money", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class TriageResult:
+    category: str
+    priority: Priority
+    team: Team
+    rule: str
+    why: str
+    next_action: str
+
+
+def reply_within(priority: Priority) -> str:
+    return f"within {REPLY_HOURS[priority]} hours"
+
+
+def _team_for_service(service: str) -> Team:
+    service = service.lower()
+    if "attestation" in service:
+        return "Documents"
+    if "emirates id" in service:
+        return "Front desk"
+    return "Visa team"
+
+
+def _complaint(text: str, application: Application | None) -> TriageResult:
+    status = application.status if application else ""
+    if PAYMENT_WORDS.search(text) or "refund" in status.lower():
+        return TriageResult(
+            "Complaints",
+            "High",
+            "Finance",
+            "Complaint about payment → Finance, High",
+            "Complaint about money owed; a person must respond.",
+            "Confirm the refund date",
+        )
+    days = (application.days_open or 0) if application else 0
+    blocker = application.blocker if application else None
+    next_action = (
+        f"Ask for the {blocker}, then reply" if blocker else "Reply to the customer"
+    )
+    team = _team_for_service(application.service if application else "")
+    if days > LONG_DELAY_DAYS:
+        hold = (
+            f" and the application is blocked on a missing {blocker}" if blocker else ""
+        )
+        return TriageResult(
+            "Complaints",
+            "High",
+            team,
+            f"Complaint + delay over {LONG_DELAY_DAYS} days → High",
+            f"Customer complains about a {days}-day delay{hold}.",
+            next_action,
+        )
+    return TriageResult(
+        "Complaints",
+        "Medium",
+        team,
+        "Complaint → service team, Medium",
+        "Customer is unhappy with the service; a person should reply.",
+        next_action,
+    )
+
+
+GENERAL_TRIAGE = MappingProxyType(
+    {
+        "new-enquiry": TriageResult(
+            "New enquiry",
+            "Medium",
+            "Front desk",
+            "New customer accepted help → Front desk, Medium",
+            "Customer wants help getting started.",
+            "Reply in the chat",
+        ),
+        "human": TriageResult(
+            "General",
+            "Medium",
+            "Front desk",
+            "Customer asked for a person → Front desk, Medium",
+            "Customer asked to speak to a person.",
+            "Reply in the chat",
+        ),
+        "unsupported-language": TriageResult(
+            "General",
+            "Medium",
+            "Front desk",
+            "Message in Arabic → Arabic-speaking agent",
+            "The assistant does not support Arabic yet, so a person should take over.",
+            "Reply in Arabic",
+        ),
+        "not-understood": TriageResult(
+            "General",
+            "Low",
+            "Front desk",
+            "Not understood twice → Front desk, Low",
+            "The assistant could not understand the request after two tries.",
+            "Read the chat and reply",
+        ),
+    }
+)
+
+
+def triage(
+    reason: EscalationReason, text: str, application: Application | None
+) -> TriageResult:
+    if reason == "complaint":
+        return _complaint(text, application)
+    if reason == "urgent-travel":
+        status = application.status if application else "unknown"
+        return TriageResult(
+            "Visa status",
+            "High",
+            "Visa team",
+            "Travel within 72 h → High",
+            f'Customer travels soon while the application is "{status}".',
+            "Call the customer with an update",
+        )
+    return GENERAL_TRIAGE[reason]

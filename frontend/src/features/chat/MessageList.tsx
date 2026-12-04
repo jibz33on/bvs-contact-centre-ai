@@ -5,12 +5,12 @@ import { RichText } from '../../ui/RichText'
 const WELCOME =
   "Hi! I'm the virtual assistant. I can check your application, tell you what's missing, move an appointment or answer a question. If I can't help, I'll pass you to a person with everything you've told me."
 
-export function MessageList({ messages }: { messages: ChatMessage[] }) {
+export function MessageList({ messages, sendingText }: { messages: ChatMessage[]; sendingText?: string | null }) {
   const end = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
-  }, [messages.length])
+  }, [messages.length, sendingText])
 
   return (
     <div className="chat-messages" aria-live="polite">
@@ -28,6 +28,17 @@ export function MessageList({ messages }: { messages: ChatMessage[] }) {
           )}
         </div>
       ))}
+      {sendingText && (
+        <div className="msg-row">
+          <p className="msg msg-customer" dir="auto">
+            {sendingText}
+          </p>
+          <p className="msg msg-ai msg-typing">
+            <span className="sr-only">The assistant is typing</span>
+            <span aria-hidden="true">typing…</span>
+          </p>
+        </div>
+      )}
       <div ref={end} />
     </div>
   )

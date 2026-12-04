@@ -59,6 +59,9 @@ class ModelReply:
     input_tokens: int
     output_tokens: int
     latency_ms: int
+    stop_reason: str | None = None
+    tool_input: dict[str, Any] | None = None
+    tool_name: str | None = None
 
 
 def user_text(text: str) -> Message:
@@ -89,18 +92,25 @@ def _to_reply(response: dict[str, Any], model_id: str, latency_ms: int) -> Model
     content = response["output"]["message"]["content"]
     text = "".join(block.get("text", "") for block in content)
     usage = response.get("usage", {})
+    tool = next((block["toolUse"] for block in content if "toolUse" in block), {})
     return ModelReply(
         text=text,
         model_id=model_id,
         input_tokens=usage.get("inputTokens", 0),
         output_tokens=usage.get("outputTokens", 0),
         latency_ms=latency_ms,
+        stop_reason=response.get("stopReason"),
+        tool_input=tool.get("input"),
+        tool_name=tool.get("name"),
     )
 
 
 class BedrockModels:
     def __init__(
-        self, client: BedrockRuntimeClient, primary_model: str, fallback_model: str
+        self,
+        client: BedrockRuntimeClient,
+        primary_model: str,
+        fallback_model: str | None,
     ) -> None:
         self._client = client
         self._model_ids = (primary_model, fallback_model)
@@ -111,6 +121,7 @@ class BedrockModels:
         system: str | None = None,
         max_tokens: int = DEFAULT_MAX_TOKENS,
         temperature: float = DEFAULT_TEMPERATURE,
+        tool_config: dict[str, Any] | None = None,
     ) -> ModelReply:
         request: dict[str, Any] = {
             "messages": list(messages),
@@ -118,12 +129,14 @@ class BedrockModels:
         }
         if system:
             request["system"] = [{"text": system}]
+        if tool_config is not None:
+            request["toolConfig"] = tool_config
 
         primary, fallback = self._model_ids
         try:
             return self._call(primary, request)
         except (ClientError, BotoCoreError) as exc:
-            if not _should_fall_back(exc):
+            if fallback is None or not _should_fall_back(exc):
                 raise
             logger.warning(
                 "Bedrock %s failed (%s); using fallback %s",
@@ -168,3 +181,16 @@ def get_bedrock_models() -> BedrockModels:
     return BedrockModels(
         client, settings.bedrock_model_primary, settings.bedrock_model_fallback
     )
+
+
+def chat_bedrock_models(
+    region: str, model: str, timeout_seconds: int, fallback_model: str | None = None
+) -> BedrockModels:
+    """One attempt per model, so a slow chat reply falls back to the template quickly."""
+    config = Config(
+        connect_timeout=3,
+        read_timeout=timeout_seconds,
+        retries={"total_max_attempts": 1, "mode": "standard"},
+    )
+    client = boto3.client("bedrock-runtime", region_name=region, config=config)
+    return BedrockModels(client, model, fallback_model)

@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from app.config import get_settings
 from app.observability.logs import setup_logging
 from app.observability.middleware import observe_requests
-from app.routes import health, ready
+from app.routes import chat, health, ready
 
 API_PREFIX = "/api"
 
@@ -32,6 +32,7 @@ def create_app() -> FastAPI:
     app.middleware("http")(observe_requests)
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(ready.router, prefix=API_PREFIX)
+    app.include_router(chat.router, prefix=API_PREFIX)
     return app
 
 

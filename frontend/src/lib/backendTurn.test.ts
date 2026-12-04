@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest'
+import { APPLICATIONS } from '../data/applications'
+import type { ChatMemory, Ticket } from '../store/types'
+import { backendTurn, offlineTurn } from './backendTurn'
+import type { ChatReply } from './chatApi'
+
+let ids = 0
+const newId = () => `id-${++ids}`
+
+function reply(overrides: Partial<ChatReply> = {}): ChatReply {
+  return {
+    sessionId: 'session-1',
+    reply: 'Thanks, Aisha. Your residence visa (**BVS-10234**) is **in review**.',
+    understood: { intent: 'status', label: 'Application status', ref: 'BVS-10234', urgent: false, frustrated: false },
+    memory: { name: 'Aisha Khan', ref: 'BVS-10234', pending: null, offeredSlots: [] },
+    chips: [{ label: 'This is taking too long', say: 'This is taking too long, it has been 2 weeks!' }],
+    actions: [],
+    meta: { source: 'nova', understoodBy: 'nova', modelId: 'amazon.nova-pro-v1:0', fallback: false, latencyMs: 700, newSession: true },
+    ...overrides,
+  }
+}
+
+const ESCALATE = {
+  type: 'escalate' as const,
+  reason: 'complaint' as const,
+  category: 'Complaint',
+  priority: 'High' as const,
+  team: 'Visa team' as const,
+  rule: 'Open more than 10 days → High',
+  why: 'Customer is unhappy about a 14-day delay.',
+  nextAction: 'Chase the missing passport copy',
+}
+
+const base = { text: 'Aisha Khan, BVS-10234', memory: { misunderstood: 0 } as ChatMemory, applications: APPLICATIONS, tickets: [] as Ticket[], now: '10:00', newId }
+
+describe('backendTurn', () => {
+  it("shows the backend's reply and chips and remembers the session and identity", () => {
+    const turn = backendTurn({ ...base, response: reply() })
+
+    expect(turn.reply).toContain('**BVS-10234**')
+    expect(turn.chips.map((c) => c.label)).toContain('This is taking too long')
+    expect(turn.memory).toMatchObject({ sessionId: 'session-1', name: 'Aisha Khan', ref: 'BVS-10234', misunderstood: 0 })
+    expect(turn.understood).toBe('Application status')
+    expect(turn.actions).toEqual([])
+  })
+
+  it('adds mood flags to the understood line', () => {
+    const turn = backendTurn({
+      ...base,
+      response: reply({ understood: { intent: 'complaint', label: 'Complaint', ref: null, urgent: true, frustrated: true } }),
+    })
+
+    expect(turn.understood).toBe('Complaint · frustrated · urgent')
+  })
+
+  it("creates one ticket from an escalate action using the backend's team, priority and rule", () => {
+    const turn = backendTurn({ ...base, response: reply({ actions: [ESCALATE] }) })
+
+    const created = turn.actions.find((a) => a.type === 'ticketCreated')
+    expect(created?.type === 'ticketCreated' && created.ticket).toMatchObject({
+      team: 'Visa team',
+      priority: 'High',
+      rule: 'Open more than 10 days → High',
+      nextAction: 'Chase the missing passport copy',
+      customer: 'Aisha Khan',
+      ref: 'BVS-10234',
+      channel: 'Chat',
+    })
+    const id = created?.type === 'ticketCreated' ? created.ticket.id : ''
+    expect(turn.memory.ticketId).toBe(id)
+    expect(turn.chips).toContainEqual({ label: `See ticket #${id} in the staff console`, to: `/staff/tickets/${id}` })
+  })
+
+  it('creates a Front desk ticket for a new enquiry', () => {
+    const enquiry = { ...ESCALATE, reason: 'new-enquiry' as const, team: 'Front desk' as const, priority: 'Low' as const }
+
+    const turn = backendTurn({ ...base, memory: { misunderstood: 0 }, response: reply({ actions: [enquiry], memory: { name: null, ref: null, pending: null, offeredSlots: [] } }) })
+
+    const created = turn.actions.find((a) => a.type === 'ticketCreated')
+    expect(created?.type === 'ticketCreated' && created.ticket).toMatchObject({ team: 'Front desk', customer: 'Website visitor' })
+  })
+
+  it('updates the appointment locally when the backend books a slot', () => {
+    const booked = { type: 'appointmentBooked' as const, ref: 'BVS-10198', slot: 'Fri 11 Dec, 09:00' }
+
+    const turn = backendTurn({ ...base, response: reply({ actions: [booked] }) })
+
+    expect(turn.actions).toContainEqual({ type: 'applicationUpdated', ref: 'BVS-10198', changes: { appointment: 'Fri 11 Dec, 09:00' } })
+  })
+
+  it('offers the upload chip when the backend asks for a missing document', () => {
+    const request = { type: 'requestUpload' as const, ref: 'BVS-10234', document: 'passport copy' }
+
+    const turn = backendTurn({ ...base, response: reply({ actions: [request] }) })
+
+    expect(turn.chips[0].label).toBe('Send my passport copy')
+    expect(turn.chips[0].upload?.length).toBeGreaterThan(0)
+  })
+
+  it('keeps offered slots so a tapped slot can be recognised', () => {
+    const turn = backendTurn({
+      ...base,
+      response: reply({ memory: { name: 'Rahul Menon', ref: 'BVS-10198', pending: null, offeredSlots: ['Thu 10 Dec, 11:30'] } }),
+    })
+
+    expect(turn.memory.offeredSlots).toEqual(['Thu 10 Dec, 11:30'])
+  })
+})
+
+describe('offlineTurn', () => {
+  it('apologises and keeps the memory when the server cannot be reached', () => {
+    const memory: ChatMemory = { misunderstood: 0, sessionId: 'session-1', name: 'Aisha Khan' }
+
+    const turn = offlineTurn('unavailable', memory)
+
+    expect(turn.reply).toMatch(/trouble connecting/)
+    expect(turn.memory).toBe(memory)
+    expect(turn.actions).toEqual([])
+  })
+
+  it('asks the customer to slow down when rate limited', () => {
+    expect(offlineTurn('rate-limited', { misunderstood: 0 }).reply).toMatch(/a lot of messages/)
+  })
+})
+
+it('keeps the existing ticket link without creating another ticket', () => {
+  const first = backendTurn({ ...base, response: reply({ actions: [ESCALATE] }) })
+  const created = first.actions.find(a => a.type === 'ticketCreated')
+  if (!created || created.type !== 'ticketCreated') throw new Error('Missing ticket')
+  const next = backendTurn({ ...base, memory: first.memory, tickets: [created.ticket], response: reply({ meta: { ...reply().meta, newSession: false } }) })
+  expect(next.chips.some(c => c.to === `/staff/tickets/${created.ticket.id}`)).toBe(true)
+  expect(next.actions).toEqual([])
+})
+
+it('clears an old ticket when the backend starts a new session', () => {
+  const next = backendTurn({ ...base, memory: { ...base.memory, ticketId: 'old', sessionId: 'expired' }, response: reply() })
+  expect(next.memory.ticketId).toBeUndefined()
+})
+
+it('does not claim that creating a chat ticket sent an email', () => {
+  const turn = backendTurn({ ...base, response: reply({ actions: [ESCALATE] }) })
+  const created = turn.actions.find(a => a.type === 'ticketCreated')
+  if (!created || created.type !== 'ticketCreated') throw new Error('Missing ticket')
+  expect(created.ticket.timeline.some(event => /email sent/i.test(event.text))).toBe(false)
+})

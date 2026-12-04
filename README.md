@@ -6,7 +6,7 @@
 An AI-powered customer-support automation platform for a contact centre:
 
 - **AI agent** – answers BVS FAQs, captures customer details, classifies intent, looks up application status, reschedules appointments, requests documents and escalates — in English and Arabic.
-- **Ticket automation** – automatic ticket creation, AI priority, team routing, acknowledgement email and SLA escalation (n8n).
+- **Ticket automation** – browser-local ticket creation from Python priority and routing decisions. Email delivery and n8n SLA automation remain planned work.
 - **Document processing** – passport / visa / Emirates ID upload; Tesseract OCR (MRZ) + Amazon Nova vision → deterministic validation (check digits, cross-checks, expiry) → accept / review / reject.
 - **Operational dashboard** – request volume, categories, escalations, common issues, document rejection trends, response time, AI insights.
 
@@ -37,3 +37,16 @@ docs/          Design document
 ## Security
 
 Secrets live only in local `.env` files (git-ignored) or server environment variables. See [`backend/.env.example`](backend/.env.example) for the expected settings; new ones are added there as each feature lands.
+
+### Prototype storage and chat behaviour
+
+This demo uses synthetic data. Chat sessions and appointment changes live in backend
+memory and reset when the server restarts; sessions also expire after 30 minutes idle.
+Tickets and staff activity are stored in this browser's localStorage, not shared
+between browsers or devices. Creating a chat ticket does not send an email.
+
+Calm greetings and identity prompts use approved, varied templates; upset or urgent
+customers and substantive replies still use Nova wording with Python fact-checking.
+Transient failed sends in an established session retry once with the same message ID.
+First-message sends are not automatically retried because a lost response can also
+lose the newly created session ID; repeating that request could duplicate a handoff.

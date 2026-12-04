@@ -30,8 +30,9 @@ type Answer = Omit<Turn, 'understood' | 'memory'> & { memory?: ChatMemory }
 
 export const SAMPLE_CHIPS = {
   aisha: { label: "Use Aisha's details", say: 'Aisha Khan, BVS-10234. My visa is 2 weeks late, this is unacceptable!' },
-  status: { label: 'Check a status', say: 'What is the status of BVS-10102?' },
-  reschedule: { label: 'Move an appointment', say: 'Can I reschedule my appointment? My reference is BVS-10198' },
+  // The backend needs a full name and reference together, so the samples send both.
+  status: { label: 'Check a status', say: 'Omar Haddad, BVS-10102. What is the status of my application?' },
+  reschedule: { label: 'Move an appointment', say: 'Rahul Menon, BVS-10198. Can I reschedule my appointment?' },
   fees: { label: 'Fees', say: 'How much does a visit visa cost?' },
   person: { label: 'Talk to a person', say: 'I want to talk to a person' },
 } satisfies Record<string, Chip>

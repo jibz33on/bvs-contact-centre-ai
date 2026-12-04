@@ -3,6 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -36,6 +37,23 @@ class Settings(BaseSettings):
     # or unavailable; Nova Pro allows only 13 requests/minute on this account.
     bedrock_model_primary: str = "amazon.nova-pro-v1:0"
     bedrock_model_fallback: str = "amazon.nova-lite-v1:0"
+
+    # Customer chat. Sessions live in memory: idle ones are forgotten after the TTL, and the
+    # newest `chat_history_turns` turns (customer message + reply) are kept for the model.
+    chat_session_ttl_seconds: int = 1800
+    chat_max_sessions: int = 1000
+    chat_history_turns: int = 10
+    chat_rate_limit_per_minute: int = 20
+    chat_nova_enabled: bool = True
+    chat_understanding_model: str = "amazon.nova-lite-v1:0"
+    chat_understanding_timeout_seconds: int = Field(default=5, ge=1)
+    chat_understanding_history_messages: int = Field(default=6, ge=0)
+    # Stage 4: Nova Pro rewords the decided reply; a failed fact check uses the template.
+    chat_reply_enabled: bool = True
+    chat_reply_model: str = "amazon.nova-pro-v1:0"
+    chat_reply_fallback_model: str = "amazon.nova-lite-v1:0"
+    chat_reply_timeout_seconds: int = Field(default=5, ge=1)
+    chat_reply_history_messages: int = Field(default=6, ge=0)
 
     # CloudWatch: JSON logs (and metrics embedded in them) are shipped to this log group when enabled.
     cloudwatch_enabled: bool = False

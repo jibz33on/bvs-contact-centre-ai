@@ -1,0 +1,106 @@
+// Turns a backend chat reply into the same Turn the chat UI already renders:
+// the reply text, chips, updated memory and the store actions (tickets, bookings).
+// The backend decides; the browser only records what was decided. Pure, so it is unit-tested.
+import type { Application, CaseAction, ChatMemory, Chip, Ticket } from '../store/types'
+import type { Turn } from './assistant'
+import type { BackendAction, ChatFailure, ChatReply } from './chatApi'
+import { createChatTicket } from './chatTickets'
+import { blockerUploadChip } from './uploads'
+
+export interface BackendTurnContext {
+  response: ChatReply
+  text: string
+  memory: ChatMemory
+  applications: Readonly<Record<string, Application>>
+  tickets: readonly Ticket[]
+  now: string
+  newId: () => string
+}
+
+type Escalation = Extract<BackendAction, { type: 'escalate' }>
+
+function understoodLine(understood: ChatReply['understood']): string {
+  if (!understood) return ''
+  const flags = [understood.frustrated && 'frustrated', understood.urgent && 'urgent'].filter(Boolean)
+  return [understood.label, ...flags].join(' · ')
+}
+
+function nextMemory(memory: ChatMemory, response: ChatReply): ChatMemory {
+  const { name, ref, pending, offeredSlots } = response.memory
+  return {
+    ...memory,
+    ticketId: response.meta.newSession || (memory.ref && memory.ref !== ref) ? undefined : memory.ticketId,
+    sessionId: response.sessionId,
+    name: name ?? undefined,
+    ref: ref ?? undefined,
+    pending: pending ?? undefined,
+    offeredSlots: offeredSlots.length ? offeredSlots : undefined,
+  }
+}
+
+function ticketFrom(escalation: Escalation, ctx: BackendTurnContext, memory: ChatMemory) {
+  return createChatTicket({
+    reason: escalation.reason,
+    triage: {
+      category: escalation.category,
+      priority: escalation.priority,
+      team: escalation.team,
+      rule: escalation.rule,
+      reason: escalation.why,
+      nextAction: escalation.nextAction,
+    },
+    text: ctx.text,
+    customerName: memory.name,
+    application: memory.ref ? ctx.applications[memory.ref] : undefined,
+    confidence: null,
+    tickets: ctx.tickets,
+    now: ctx.now,
+    newId: ctx.newId,
+  })
+}
+
+const ticketChip = (ticket: Ticket): Chip => ({ label: `See ticket #${ticket.id} in the staff console`, to: `/staff/tickets/${ticket.id}` })
+
+export function backendTurn(ctx: BackendTurnContext): Turn {
+  const { response } = ctx
+  let memory = nextMemory(ctx.memory, response)
+  const actions: CaseAction[] = []
+  const before: Chip[] = []
+  const after: Chip[] = []
+
+  for (const action of response.actions) {
+    if (action.type === 'escalate') {
+      const created = ticketFrom(action, ctx, memory)
+      actions.push(...created.actions)
+      memory = { ...memory, ticketId: created.ticket.id }
+      after.push(ticketChip(created.ticket))
+    } else if (action.type === 'appointmentBooked') {
+      actions.push(
+        { type: 'applicationUpdated', ref: action.ref, changes: { appointment: action.slot } },
+        { type: 'eventLogged', event: { id: ctx.newId(), text: `AI moved ${action.ref} appointment to ${action.slot}`, at: ctx.now } },
+      )
+    } else {
+      before.push(...blockerUploadChip(ctx.applications[action.ref]))
+    }
+  }
+
+  const existingTicket = ctx.tickets.find(ticket => ticket.id === memory.ticketId)
+  if (!after.length && existingTicket) after.push(ticketChip(existingTicket))
+  return {
+    understood: understoodLine(response.understood),
+    reply: response.reply,
+    chips: [...before, ...response.chips, ...after],
+    memory,
+    actions,
+  }
+}
+
+const OFFLINE_REPLIES: Record<ChatFailure, string> = {
+  unavailable: "Sorry, I'm having trouble connecting right now. Please try again in a moment.",
+  'rate-limited': "You've sent a lot of messages in a short time. Please wait a minute, then try again.",
+}
+
+/** What the customer sees when the backend can't answer. Nothing is decided or changed. */
+export function offlineTurn(kind: ChatFailure, memory: ChatMemory): Turn {
+  return { understood: '', reply: OFFLINE_REPLIES[kind], chips: [], memory, actions: [] }
+}

@@ -131,6 +131,8 @@ export interface ChatMemory {
   misunderstood: number
   ticketId?: string
   offeredSlots?: string[]
+  /** The backend chat session this conversation belongs to. */
+  sessionId?: string
 }
 
 export interface ChatState {

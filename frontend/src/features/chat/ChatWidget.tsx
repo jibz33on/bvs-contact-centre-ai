@@ -13,7 +13,8 @@ const FULL_SCREEN = '(max-width: 720px)'
 const STARTER_CHIPS: Chip[] = [SAMPLE_CHIPS.aisha, SAMPLE_CHIPS.status, SAMPLE_CHIPS.reschedule, SAMPLE_CHIPS.fees]
 
 export function ChatWidget({ onClose }: { onClose: () => void }) {
-  const { chat, ticket, send, upload, markRead } = useChat()
+  const { chat, ticket, send, upload, markRead, sendingText } = useChat()
+  const isSending = sendingText !== null
   const [draft, setDraft] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -37,7 +38,8 @@ export function ChatWidget({ onClose }: { onClose: () => void }) {
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    send(draft)
+    if (isSending) return
+    void send(draft)
     setDraft('')
     input.current?.focus()
   }
@@ -45,7 +47,7 @@ export function ChatWidget({ onClose }: { onClose: () => void }) {
   function pickChip(chip: Chip) {
     if (chip.to) navigate(chip.to)
     else if (chip.upload) upload(chip.upload)
-    else if (chip.say) send(chip.say)
+    else if (chip.say) void send(chip.say)
   }
 
   return (
@@ -72,11 +74,11 @@ export function ChatWidget({ onClose }: { onClose: () => void }) {
         </button>
       </header>
       <CaseStrip memory={chat.memory} ticket={ticket} />
-      <MessageList messages={chat.messages} />
+      <MessageList messages={chat.messages} sendingText={sendingText} />
       {chips.length > 0 && (
         <div className="chips">
           {chips.map((chip) => (
-            <button key={chip.label} type="button" onClick={() => pickChip(chip)}>
+            <button key={chip.label} type="button" onClick={() => pickChip(chip)} disabled={isSending && !chip.to}>
               {chip.label}
               {chip.upload && <Icon name="upload" size={14} />}
               {chip.to && <Icon name="arrow" size={14} />}
@@ -97,7 +99,7 @@ export function ChatWidget({ onClose }: { onClose: () => void }) {
           autoComplete="off"
           maxLength={500}
         />
-        <button type="submit" className="btn btn-primary" disabled={!draft.trim()}>
+        <button type="submit" className="btn btn-primary" disabled={!draft.trim() || isSending}>
           Send
         </button>
       </form>

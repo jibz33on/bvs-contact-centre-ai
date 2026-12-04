@@ -1,0 +1,210 @@
+"""Read intent, input details and signals using the browser bot's regex rules."""
+
+import logging
+import re
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal
+
+from botocore.exceptions import ConnectTimeoutError, ReadTimeoutError
+
+from app.chat.edge_cases import NEW_ENQUIRY_LABEL, REF, is_new_enquiry
+from app.knowledge.faq import match_faq
+
+if TYPE_CHECKING:
+    from app.chat.nova_understanding import NovaUnderstander
+    from app.chat.session_store import ChatTurn
+
+logger = logging.getLogger(__name__)
+
+Intent = Literal[
+    "greeting",
+    "closing",
+    "new-enquiry",
+    "status",
+    "missing-documents",
+    "reschedule",
+    "faq",
+    "complaint",
+    "human",
+    "details",
+    "unsupported-language",
+    "unknown",
+    "off-topic",
+    "nonsense",
+    "abusive",
+]
+INTENT_LABELS: dict[Intent, str] = {
+    "greeting": "Greeting",
+    "closing": "Thanks or goodbye",
+    "new-enquiry": NEW_ENQUIRY_LABEL,
+    "status": "Application status",
+    "missing-documents": "Missing documents",
+    "reschedule": "Rescheduling",
+    "faq": "General question",
+    "complaint": "Complaint",
+    "human": "Wants a person",
+    "details": "Customer details",
+    "unsupported-language": "Arabic (not supported yet)",
+    "unknown": "Not understood",
+    "off-topic": "Outside BVS services",
+    "nonsense": "Not understood",
+    "abusive": "No request identified",
+}
+
+EARLY_PATTERNS: tuple[tuple[Intent, re.Pattern[str]], ...] = (
+    (
+        "human",
+        re.compile(r"\b(person|human|real agent|speak to|talk to|someone)\b", re.ASCII),
+    ),
+    (
+        "complaint",
+        re.compile(
+            r"\b(late|delay(ed)?|unacceptable|angry|worst|complain(t)?|terrible|ridiculous|still not|too long|weeks)\b",
+            re.ASCII,
+        ),
+    ),
+    (
+        "reschedule",
+        re.compile(
+            r"\b(reschedul\w*|appointment|another slot|move my|change (the )?(date|time))\b",
+            re.ASCII,
+        ),
+    ),
+)
+CASE_PATTERNS: tuple[tuple[Intent, re.Pattern[str]], ...] = (
+    (
+        "missing-documents",
+        re.compile(
+            r"\b(missing|which documents?|upload|what (else )?do you need)\b", re.ASCII
+        ),
+    ),
+    (
+        "status",
+        re.compile(
+            r"\b(status|where is|approved|ready|progress|any news|update on)\b",
+            re.ASCII,
+        ),
+    ),
+)
+GREETING = re.compile(r"^(hi|hello|hey|good (morning|afternoon|evening))\b", re.ASCII)
+# The whole message is only thanks and/or goodbye; "thanks, what about fees?" is not.
+_CLOSING_WORD = (
+    r"(?:ok(?:ay)?|great|perfect|cool|brilliant|awesome|lovely|thanks?(?: you)?"
+    r"(?: (?:so|very) much| a lot| again)?|thx|ty|cheers|bye|goodbye|good bye|see you"
+    r"|that'?s (?:all|it)|have a (?:good|nice|great) (?:day|one))"
+)
+CLOSING = re.compile(
+    rf"^{_CLOSING_WORD}(?:[\s,.!]+{_CLOSING_WORD})*[\s,.!]*$", re.ASCII
+)
+CLOSING_REQUIRED = re.compile(r"thank|thx|\bty\b|cheers|bye|see you|have a", re.ASCII)
+URGENT = re.compile(
+    r"\b(fly|flight|travel\w*|tomorrow|urgent|asap|saturday|in (2|two) days)\b",
+    re.ASCII,
+)
+FRUSTRATED = re.compile(r"unacceptable|angry|worst|terrible|ridiculous|still not|!")
+ARABIC = re.compile(r"[\u0600-\u06ff]")
+NAME = (
+    re.compile(r"(?:my name is|i am|i'm|this is)\s+([A-Z][a-z]+(?:\s[A-Z][a-z]+)+)"),
+    re.compile(r"^([A-Z][a-z]+\s[A-Z][a-z]+)\s*[,.]"),
+)
+FAQ_PRIORITY_SCORE = 2
+BASE_CONFIDENCE = 0.78
+EVIDENCE_WEIGHT = 0.06
+REF_WEIGHT = 0.03
+MAX_CONFIDENCE = 0.97
+
+
+@dataclass(frozen=True)
+class Understanding:
+    intent: Intent
+    confidence: float | None = None
+    ref: str | None = None
+    name: str | None = None
+    urgent: bool = False
+    frustrated: bool = False
+    source: Literal["nova", "rules"] = "rules"
+    answer: Literal["yes", "no"] | None = None
+
+
+def _pattern_intent(
+    text: str, patterns: tuple[tuple[Intent, re.Pattern[str]], ...]
+) -> tuple[Intent, int] | None:
+    for intent, pattern in patterns:
+        count = len(pattern.findall(text))
+        if count:
+            return intent, count
+    return None
+
+
+def _pick_intent(text: str, has_ref: bool) -> tuple[Intent, int]:
+    early = _pattern_intent(text, EARLY_PATTERNS)
+    if early:
+        return early
+    faq = match_faq(text)
+    # A strong general FAQ match beats a generic case question without a reference.
+    if faq and faq.score >= FAQ_PRIORITY_SCORE and not has_ref:
+        return "faq", faq.score
+    case = _pattern_intent(text, CASE_PATTERNS)
+    if case:
+        return case
+    if faq:
+        return "faq", faq.score
+    if has_ref:
+        return "details", 1
+    if GREETING.search(text):
+        return "greeting", 2
+    return "unknown", 0
+
+
+def is_closing(text: str) -> bool:
+    """Only thanks and/or goodbye, with nothing else asked ("ok" alone isn't closing)."""
+    text = text.strip().lower()
+    return bool(CLOSING.fullmatch(text) and CLOSING_REQUIRED.search(text))
+
+
+def understand_with_rules(message: str) -> Understanding:
+    text = message.lower()
+    ref_match = REF.search(message)
+    ref = f"BVS-{ref_match[1]}" if ref_match else None
+    name = next(
+        (match[1] for pattern in NAME if (match := pattern.search(message))), None
+    )
+    if is_closing(text):
+        return Understanding("closing", MAX_CONFIDENCE, ref, name)
+    is_urgent = bool(URGENT.search(text))
+    is_frustrated = bool(FRUSTRATED.search(text))
+    if ARABIC.search(message):
+        return Understanding(
+            "unsupported-language", None, ref, name, is_urgent, is_frustrated
+        )
+    if is_new_enquiry(message):
+        return Understanding("new-enquiry", None, ref, name, is_urgent, is_frustrated)
+    intent, evidence = _pick_intent(text, ref is not None)
+    confidence = None
+    if intent != "unknown":
+        confidence = min(
+            MAX_CONFIDENCE,
+            BASE_CONFIDENCE + EVIDENCE_WEIGHT * evidence + (REF_WEIGHT if ref else 0),
+        )
+    return Understanding(intent, confidence, ref, name, is_urgent, is_frustrated)
+
+
+def understand(
+    message: str, history: tuple["ChatTurn", ...], nova: "NovaUnderstander | None"
+) -> Understanding:
+    """A model outage or invalid label must never prevent a chat reply."""
+    if is_closing(message):
+        return understand_with_rules(message)  # nothing for a model to add
+    if nova is not None:
+        try:
+            return nova.classify(message, history)
+        except Exception as exc:  # noqa: BLE001 - every model failure must use rules
+            if isinstance(exc, (TimeoutError, ReadTimeoutError, ConnectTimeoutError)):
+                reason = "timeout"
+            elif isinstance(exc, (ValueError, KeyError, TypeError)):
+                reason = "invalid_output"
+            else:
+                reason = "unavailable"
+            # Exception messages can contain prompts or model output. Log only the code.
+            logger.warning("chat understanding fallback reason=%s", reason)
+    return understand_with_rules(message)
