@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { SAMPLE_CHIPS } from '../../lib/assistant'
 import { Icon, type IconName } from '../../ui/Icon'
+import { CallDialog } from '../call/CallDialog'
 import { ChatWidget } from '../chat/ChatWidget'
 import { useChat } from '../chat/useChat'
 
@@ -15,6 +16,7 @@ const TOPICS: ReadonlyArray<{ icon: IconName; title: string; text: string; ask: 
 export function PortalPage() {
   const { chat, send } = useChat()
   const [isChatOpen, setChatOpen] = useState(false)
+  const [isCallOpen, setCallOpen] = useState(false)
   const opener = useRef<HTMLElement | null>(null)
 
   function openChat(question?: string) {
@@ -42,7 +44,7 @@ export function PortalPage() {
             <Icon name="chat" /> {chat.messages.length ? 'Continue the chat' : 'Start a chat'}
             {chat.unreadReplies > 0 && <span className="badge">{chat.unreadReplies} new</span>}
           </button>
-          <button type="button" className="btn btn-lg" disabled title="Arrives in a later build step">
+          <button type="button" className="btn btn-lg" onClick={() => setCallOpen(true)}>
             <Icon name="phone" /> Call us
           </button>
         </div>
@@ -72,6 +74,7 @@ export function PortalPage() {
       </section>
 
       {isChatOpen && <ChatWidget onClose={closeChat} />}
+      {isCallOpen && <CallDialog onClose={() => setCallOpen(false)} />}
     </main>
   )
 }

@@ -1,0 +1,159 @@
+/* Sample phone call dialog. */
+.call {
+  width: min(860px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgb(17 24 39 / 20%);
+}
+
+.call::backdrop {
+  background: rgb(17 24 39 / 45%);
+}
+
+.call-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--accent);
+  color: #fff;
+}
+
+.call-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 20%);
+}
+
+.call-sound {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.call-head .chat-close {
+  margin-left: 4px;
+}
+
+.call-body {
+  display: grid;
+  grid-template-columns: 1fr 260px;
+  gap: 16px;
+  padding: 16px;
+}
+
+.call-transcript ol {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.call-line {
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.call-line p {
+  margin: 2px 0 0;
+}
+
+.call-line-customer {
+  align-self: flex-end;
+  background: var(--accent-bg);
+}
+
+.call-listening {
+  margin: 10px 0 0;
+}
+
+.call-insights {
+  align-self: start;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.call-insights dl {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+
+.call-insights dt {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.call-insights dd {
+  margin: 0;
+  color: var(--ink-3);
+}
+
+.call-insights .is-known dd {
+  color: inherit;
+  font-weight: 600;
+}
+
+.call-outcome {
+  margin: 0 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--ok-bg);
+}
+
+.call-outcome ul {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.call-outcome li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.call-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.call-foot > span {
+  margin-right: auto;
+}
+
+@media (max-width: 720px) {
+  .call-body {
+    grid-template-columns: 1fr;
+  }
+
+  /* On a narrow screen, show what the AI understood above the transcript. */
+  .call-insights {
+    order: -1;
+  }
+
+  .call-foot {
+    flex-wrap: wrap;
+  }
+}

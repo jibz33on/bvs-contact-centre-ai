@@ -1,10 +1,11 @@
 // The one place where demo state changes. Pure: same input, same output, no mutation.
 import { SEED_DOCUMENTS } from '../data/documents'
 import { SEED_TICKETS } from '../data/tickets'
+import { CALL_SCRIPT } from '../lib/call'
 import type { CaseAction, CaseState, ChatMessage, ChatState, Ticket } from './types'
 
 /** Bump when CaseState changes shape, so old saved data is ignored. */
-export const STATE_VERSION = 3
+export const STATE_VERSION = 4
 
 const EMPTY_CHAT: ChatState = { messages: [], chips: [], memory: { misunderstood: 0 }, unreadReplies: 0 }
 
@@ -15,6 +16,7 @@ export function createInitialState(): CaseState {
     applicationChanges: {},
     chat: EMPTY_CHAT,
     documents: [...SEED_DOCUMENTS],
+    call: { step: 0 },
     events: [],
     seenEvents: 0,
   }
@@ -134,6 +136,15 @@ export function caseReducer(state: CaseState, action: CaseAction): CaseState {
 
     case 'documentDecided':
       return decideDocument(state, action)
+
+    case 'callAdvanced':
+      return { ...state, call: { ...state.call, step: Math.min(Math.max(action.step, 0), CALL_SCRIPT.length) } }
+
+    case 'callFinished':
+      return state.call.ticketId ? state : { ...state, call: { ...state.call, ticketId: action.ticketId } }
+
+    case 'callRestarted':
+      return { ...state, call: { ...state.call, step: 0 } }
 
     case 'chatOpened':
       return state.chat.unreadReplies === 0 ? state : { ...state, chat: { ...state.chat, unreadReplies: 0 } }

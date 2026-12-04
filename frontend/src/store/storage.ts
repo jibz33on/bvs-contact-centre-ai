@@ -21,7 +21,8 @@ function looksLikeState(value: unknown): value is CaseState {
     typeof v.seenEvents === 'number' &&
     typeof v.applicationChanges === 'object' &&
     Array.isArray(v.chat?.messages) &&
-    Array.isArray(v.documents)
+    Array.isArray(v.documents) &&
+    typeof v.call?.step === 'number'
   )
 }
 

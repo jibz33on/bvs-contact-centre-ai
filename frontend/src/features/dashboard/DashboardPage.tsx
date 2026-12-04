@@ -1,37 +1,70 @@
-import { Link } from 'react-router'
+import { useMemo } from 'react'
+import { useSearchParams } from 'react-router'
+import { buildHistory } from '../../data/history'
+import { briefing } from '../../lib/briefing'
+import { dashboardMetrics, type Period } from '../../lib/metrics'
 import { useCase } from '../../store/caseContext'
+import { liveActivity } from '../../store/dashboardSelectors'
+import { documentsNeedingReview } from '../../store/documentSelectors'
 import { isOverdue, needsAction } from '../../store/selectors'
+import { useToday } from '../../store/useToday'
 import { Card } from '../../ui/Card'
-import { ComingSoon } from '../../ui/ComingSoon'
 import { PageHeader } from '../../ui/PageHeader'
+import { BarList } from './BarList'
+import { Briefing } from './Briefing'
+import { KpiRow } from './KpiRow'
 import { LiveActivity } from './LiveActivity'
+import { RejectionsChart } from './RejectionsChart'
+import { RequestsChart } from './RequestsChart'
 
-// Step 1: live counts from the shared store. Charts and trends arrive in step 4.
+const PERIODS: readonly Period[] = [7, 30]
+
 export function DashboardPage() {
   const { state } = useCase()
-  const tickets = state.tickets
-  const kpis = [
-    { label: 'Tickets', value: tickets.length, to: 'all' },
-    { label: 'Needs action', value: tickets.filter(needsAction).length, to: 'needs-action' },
-    { label: 'Overdue', value: tickets.filter(isOverdue).length, to: 'overdue' },
-    { label: 'Resolved by AI', value: tickets.filter((t) => t.status === 'Resolved by AI').length, to: 'resolved-by-ai' },
-  ]
+  const today = useToday()
+  const [params, setParams] = useSearchParams()
+  const period: Period = params.get('period') === '30' ? 30 : 7
+
+  const history = useMemo(() => buildHistory(today), [today])
+  const metrics = useMemo(() => dashboardMetrics(history, liveActivity(state, today), period), [history, state, today, period])
+  const overdue = state.tickets.filter(isOverdue).length
+  const parts = briefing({
+    metrics,
+    highOpen: state.tickets.filter((t) => needsAction(t) && t.priority === 'High').length,
+    overdue,
+    setsToReview: documentsNeedingReview(state, today),
+  })
 
   return (
     <>
-      <PageHeader title="Dashboard" subtitle="Today at a glance. Click a number to see those tickets." />
-      <div className="kpis">
-        {kpis.map((kpi) => (
-          <Link key={kpi.label} className="kpi" to={`/staff/tickets?tab=${kpi.to}`}>
-            <span className="muted">{kpi.label}</span>
-            <b>{kpi.value}</b>
-          </Link>
-        ))}
-      </div>
-      <div className="two-col">
-        <Card title="Trends">
-          <ComingSoon icon="dashboard" text="Categories, common issues, document rejections and response times arrive in step 4." />
+      <PageHeader
+        title="Dashboard"
+        subtitle="Sample history plus everything that happens in this demo, live."
+        actions={
+          <div className="segmented" role="group" aria-label="Period">
+            {PERIODS.map((p) => (
+              <button key={p} type="button" aria-pressed={p === period} onClick={() => setParams(p === 7 ? {} : { period: String(p) }, { replace: true })}>
+                {p} days
+              </button>
+            ))}
+          </div>
+        }
+      />
+      <Briefing parts={parts} />
+      <KpiRow metrics={metrics} overdue={overdue} />
+      <div className="dash-grid">
+        <RequestsChart metrics={metrics} />
+        <Card title="Categories" action={<span className="small muted">Click one to see its tickets</span>}>
+          <BarList
+            items={metrics.categories.map((c) => ({ label: c.name, count: c.count, to: `/staff/tickets?cat=${encodeURIComponent(c.name)}` }))}
+          />
         </Card>
+      </div>
+      <div className="dash-grid dash-grid-3">
+        <Card title="Most common issues" action={<span className="small muted">Last {period} days</span>}>
+          <BarList items={metrics.commonIssues.map((i) => ({ label: i.text, count: i.count }))} />
+        </Card>
+        <RejectionsChart metrics={metrics} />
         <LiveActivity events={state.events} />
       </div>
     </>

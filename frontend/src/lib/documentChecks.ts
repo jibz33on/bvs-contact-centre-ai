@@ -5,7 +5,11 @@ import type { DocumentType, ExtractedDocument, FieldKey } from '../store/types'
 import { formatDate, isBefore } from './dates'
 import { mrzProblems } from './mrz'
 
+/** What a check looks at; used to group problems, e.g. rejection trends. */
+export type CheckKind = 'unreadable' | 'mrz' | 'format' | 'expired' | 'name'
+
 export interface Check {
+  kind: CheckKind
   text: string
   ok: boolean
   /** A hard failure rejects the document; a soft one sends it to a person. */
@@ -18,6 +22,8 @@ export type OutcomeStatus = 'passed' | 'review' | 'rejected'
 
 export interface DocumentOutcome {
   status: OutcomeStatus
+  /** The kind of the check that decided the outcome; absent when everything passed. */
+  kind?: CheckKind
   label: string
   reason: string
   fix?: string
@@ -69,16 +75,16 @@ export function runChecks(doc: ExtractedDocument, { today, expectedName, ref }: 
   const missing = REQUIRED[doc.type].filter((key) => !value(key))
   const checks: Check[] = [
     missing.length
-      ? { ok: false, severity: 'soft', text: `Could not read: ${missing.map((k) => fieldLabel(doc.type, k)).join(', ')}`, fix: 'Ask for a clearer photo' }
-      : { ok: true, severity: 'soft', text: 'All required fields read' },
+      ? { kind: 'unreadable', ok: false, severity: 'soft', text: `Could not read: ${missing.map((k) => fieldLabel(doc.type, k)).join(', ')}`, fix: 'Ask for a clearer photo' }
+      : { kind: 'unreadable', ok: true, severity: 'soft', text: 'All required fields read' },
   ]
 
   if (doc.mrz && missing.length === 0) {
     const problems = mrzProblems(doc.mrz[1])
     checks.push(
       problems.length
-        ? { ok: false, severity: 'soft', text: `MRZ check digit does not match the printed ${problems[0]}`, fix: 'Check the passport page by hand' }
-        : { ok: true, severity: 'soft', text: 'MRZ check digits valid' },
+        ? { kind: 'mrz', ok: false, severity: 'soft', text: `MRZ check digit does not match the printed ${problems[0]}`, fix: 'Check the passport page by hand' }
+        : { kind: 'mrz', ok: true, severity: 'soft', text: 'MRZ check digits valid' },
     )
   }
 
@@ -87,8 +93,8 @@ export function runChecks(doc: ExtractedDocument, { today, expectedName, ref }: 
     const label = NUMBER_LABEL[doc.type]
     checks.push(
       NUMBER_FORMAT[doc.type].test(number)
-        ? { ok: true, severity: 'soft', text: `${label} format valid` }
-        : { ok: false, severity: 'soft', text: `${label} "${number}" is not in the expected format`, fix: 'Check the number by hand' },
+        ? { kind: 'format', ok: true, severity: 'soft', text: `${label} format valid` }
+        : { kind: 'format', ok: false, severity: 'soft', text: `${label} "${number}" is not in the expected format`, fix: 'Check the number by hand' },
     )
   }
 
@@ -96,8 +102,8 @@ export function runChecks(doc: ExtractedDocument, { today, expectedName, ref }: 
   if (expiry) {
     checks.push(
       isBefore(expiry, today)
-        ? { ok: false, severity: 'hard', text: `Expired on ${formatDate(expiry)}`, fix: `Ask for a valid ${doc.type.toLowerCase()}` }
-        : { ok: true, severity: 'hard', text: `Valid until ${formatDate(expiry)}` },
+        ? { kind: 'expired', ok: false, severity: 'hard', text: `Expired on ${formatDate(expiry)}`, fix: `Ask for a valid ${doc.type.toLowerCase()}` }
+        : { kind: 'expired', ok: true, severity: 'hard', text: `Valid until ${formatDate(expiry)}` },
     )
   }
 
@@ -105,8 +111,9 @@ export function runChecks(doc: ExtractedDocument, { today, expectedName, ref }: 
   if (name && expectedName) {
     checks.push(
       sameName(name, expectedName)
-        ? { ok: true, severity: 'soft', text: `Name matches ${ref ?? 'the application'}` }
+        ? { kind: 'name', ok: true, severity: 'soft', text: `Name matches ${ref ?? 'the application'}` }
         : {
+            kind: 'name',
             ok: false,
             severity: 'soft',
             text: `Name "${name}" differs from the application ("${expectedName}")`,
@@ -119,9 +126,9 @@ export function runChecks(doc: ExtractedDocument, { today, expectedName, ref }: 
 
 export function outcomeOf(checks: Check[]): DocumentOutcome {
   const hard = checks.find((c) => !c.ok && c.severity === 'hard')
-  if (hard) return { status: 'rejected', label: 'Rejected', reason: hard.text, fix: hard.fix }
+  if (hard) return { status: 'rejected', kind: hard.kind, label: 'Rejected', reason: hard.text, fix: hard.fix }
   const soft = checks.find((c) => !c.ok)
-  if (soft) return { status: 'review', label: 'Needs review', reason: soft.text, fix: soft.fix }
+  if (soft) return { status: 'review', kind: soft.kind, label: 'Needs review', reason: soft.text, fix: soft.fix }
   return { status: 'passed', label: 'Checks passed', reason: 'All automatic checks passed. Ready for staff approval.' }
 }
 

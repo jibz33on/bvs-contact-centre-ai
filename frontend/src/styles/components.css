@@ -467,3 +467,101 @@ select {
     width: 100%;
   }
 }
+
+/* ---- dashboard ---- */
+.briefing {
+  margin-bottom: 16px;
+}
+
+.briefing p {
+  margin-top: 4px;
+  line-height: 1.6;
+}
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.dash-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bar-list li > a,
+.bar-list li > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: var(--ink);
+}
+
+.bar-list li > a:hover {
+  background: var(--accent-bg);
+  text-decoration: none;
+}
+
+.bar-track {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 4px;
+  background: #f1f2f5;
+}
+
+.bar-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: #2a78d6;
+}
+
+.data-table {
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.data-table summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.data-table .table-wrap {
+  margin-top: 8px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.data-table .table th,
+.data-table .table td {
+  padding: 6px 10px;
+}
+
+.filter-note {
+  margin-bottom: 12px;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+}
+
+@media (max-width: 1100px) {
+  .dash-grid,
+  .dash-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

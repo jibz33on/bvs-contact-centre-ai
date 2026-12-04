@@ -13,17 +13,19 @@ export function TicketsPage() {
   const tabParam = params.get('tab')
   const tab: TicketTab = isTab(tabParam) ? tabParam : 'all'
   const query = params.get('q') ?? ''
+  const category = params.get('cat') ?? undefined
 
   // Keep tab and search in the URL so a filtered view can be shared or reloaded.
-  function update(next: { tab?: TicketTab; q?: string }) {
-    const merged = { tab, q: query, ...next }
+  function update(next: { tab?: TicketTab; q?: string; cat?: string }) {
+    const merged = { tab, q: query, cat: category, ...next }
     const search = new URLSearchParams()
     if (merged.tab !== 'all') search.set('tab', merged.tab)
     if (merged.q) search.set('q', merged.q)
+    if (merged.cat) search.set('cat', merged.cat)
     setParams(search, { replace: true })
   }
 
-  const tickets = filterTickets(state, tab, query)
+  const tickets = filterTickets(state, tab, query, category)
 
   return (
     <>
@@ -39,7 +41,7 @@ export function TicketsPage() {
               className={t.id === tab ? 'on' : ''}
               onClick={() => update({ tab: t.id })}
             >
-              {t.label} <span className="muted">{filterTickets(state, t.id).length}</span>
+              {t.label} <span className="muted">{filterTickets(state, t.id, '', category).length}</span>
             </button>
           ))}
         </div>
@@ -54,6 +56,14 @@ export function TicketsPage() {
           />
         </label>
       </div>
+      {category && (
+        <p className="filter-note">
+          Showing <b>{category}</b> only ·{' '}
+          <button type="button" className="link-button" onClick={() => update({ cat: '' })}>
+            Show all categories
+          </button>
+        </p>
+      )}
       <TicketTable tickets={tickets} />
     </>
   )

@@ -44,6 +44,10 @@ describe('filterTickets', () => {
     expect(ids('resolved-by-ai')).toEqual(['1041', '1039', '1037'])
   })
 
+  it('narrows to one category when asked, e.g. from a dashboard bar', () => {
+    expect(filterTickets(createInitialState(), 'all', '', 'Visa status').map((t) => t.id)).toEqual(['1039', '1038'])
+  })
+
   it('searches by customer name, reference, ticket number or subject', () => {
     expect(ids('all', 'maria')).toEqual(['1040'])
     expect(ids('all', 'BVS-10155')).toEqual(['1038'])

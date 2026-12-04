@@ -32,11 +32,12 @@ export function allApplications(state: CaseState): Record<string, Application> {
   )
 }
 
-export function filterTickets(state: CaseState, tab: TicketTab, query = ''): Ticket[] {
+export function filterTickets(state: CaseState, tab: TicketTab, query = '', category?: string): Ticket[] {
   const q = query.trim().toLowerCase()
   const matchesQuery = (t: Ticket) =>
     !q || [t.id, t.ref ?? '', t.subject, t.customer].some((value) => value.toLowerCase().includes(q))
-  return state.tickets.filter((t) => TAB_RULES[tab](t) && matchesQuery(t))
+  const matchesCategory = (t: Ticket) => !category || t.category === category
+  return state.tickets.filter((t) => TAB_RULES[tab](t) && matchesQuery(t) && matchesCategory(t))
 }
 
 export function findTicket(state: CaseState, id: string): { ticket: Ticket; application?: Application } | undefined {

@@ -1,6 +1,6 @@
 // Turns a triage decision from the chat into a real ticket, plus the activity
 // events staff see. One function, so every hand-off path creates the same thing.
-import type { ActivityEvent, Application, CaseAction, Priority, Ticket } from '../store/types'
+import type { ActivityEvent, Application, CaseAction, Channel, Message, Priority, Ticket } from '../store/types'
 import { dueText, triage, type TriageReason, type TriageResult } from './triage'
 
 const SUBJECTS: Record<TriageReason, (app?: Application) => string> = {
@@ -51,6 +51,14 @@ export interface ChatTicketInput {
   tickets: readonly Ticket[]
   now: string
   newId: () => string
+  /** Defaults to Chat. A phone ticket stores its transcript; a chat ticket shows the live chat instead. */
+  channel?: Extract<Channel, 'Chat' | 'Phone'>
+  conversation?: Message[]
+}
+
+function acknowledgement(channel: Channel, app?: Application): string {
+  if (channel === 'Phone') return app ? `SMS acknowledgement sent to ${app.phone}` : 'Acknowledgement given on the call'
+  return app ? `Acknowledgement email sent to ${app.email}` : 'Acknowledgement shown in the chat'
 }
 
 export function createChatTicket(input: ChatTicketInput): { ticket: Ticket; actions: CaseAction[] } {
@@ -59,9 +67,10 @@ export function createChatTicket(input: ChatTicketInput): { ticket: Ticket; acti
   const id = nextTicketId(input.tickets)
   const link = `/staff/tickets/${id}`
   const sure = input.confidence === null ? '' : ` · ${Math.round(input.confidence * 100)}%`
-  const ack = app ? `Acknowledgement email sent to ${app.email}` : 'Acknowledgement shown in the chat'
+  const channel = input.channel ?? 'Chat'
+  const ack = acknowledgement(channel, app)
   const steps = [
-    `Ticket #${id} created from chat`,
+    `Ticket #${id} created from ${channel === 'Phone' ? 'a phone call' : 'chat'}`,
     `AI classified: ${result.category.toLowerCase()}${sure}`,
     `Priority ${result.priority}: ${result.rule}`,
     `Routed to ${result.team}`,
@@ -73,7 +82,7 @@ export function createChatTicket(input: ChatTicketInput): { ticket: Ticket; acti
     subject: SUBJECTS[reason](app),
     customer: input.customerName ?? app?.name ?? 'Website visitor',
     ref: app?.ref,
-    channel: 'Chat',
+    channel,
     category: result.category,
     priority: result.priority,
     team: result.team,
@@ -83,7 +92,7 @@ export function createChatTicket(input: ChatTicketInput): { ticket: Ticket; acti
     confidence: input.confidence,
     reason: result.reason,
     rule: result.rule,
-    conversation: [],
+    conversation: input.conversation ?? [],
     timeline: steps.map((text) => ({ text, at: now })),
     replyBody: replyBody(reason, result, app),
   }

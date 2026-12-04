@@ -141,6 +141,13 @@ export interface ChatState {
   unreadReplies: number
 }
 
+/** How far the sample phone call got, and the ticket it created. */
+export interface CallState {
+  /** How many lines of the script have been heard. */
+  step: number
+  ticketId?: string
+}
+
 export interface CaseState {
   version: number
   tickets: Ticket[]
@@ -148,6 +155,7 @@ export interface CaseState {
   applicationChanges: Record<string, Partial<Application>>
   chat: ChatState
   documents: StoredDocument[]
+  call: CallState
   events: ActivityEvent[]
   /** How many events staff have already seen (drives the "N new" badge). */
   seenEvents: number
@@ -167,4 +175,7 @@ export type CaseAction =
   | { type: 'chatOpened' }
   | { type: 'chatUpload'; customer: ChatMessage; reply: ChatMessage; chips: Chip[] }
   | { type: 'documentsReceived'; documents: StoredDocument[] }
+  | { type: 'callAdvanced'; step: number }
+  | { type: 'callFinished'; ticketId: string }
+  | { type: 'callRestarted' }
   | { type: 'documentDecided'; id: string; decision: DocumentDecision; at: string; messageId: string; chatNote?: string }
