@@ -1,7 +1,8 @@
 # Production stack on the Lightsail server: Caddy (HTTPS + React site) in front of FastAPI.
-# Needs two files on the server (never committed):
+# Needs three files on the server (never committed):
 #   .env          -> SITE_ADDRESS=<static-ip-with-dashes>.sslip.io
 #   backend/.env  -> backend settings + the bvs-demo-app AWS access key (see backend/.env.example)
+#   deploy/n8n.env -> n8n encryption key and private editor settings (see deploy/n8n.env.example)
 services:
   backend:
     build: ./backend
@@ -11,6 +12,39 @@ services:
       CLOUDWATCH_ENABLED: "true"
     expose:
       - "8000"
+    networks:
+      - default
+      - acknowledgements
+    restart: unless-stopped
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:3.4.4
+    env_file: ./deploy/n8n.env
+    environment:
+      NODE_OPTIONS: --max-old-space-size=512
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_LOG_LEVEL: warn
+      # Webhook input includes contact details and its auth header: do not persist it.
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
+      EXECUTIONS_DATA_SAVE_ON_ERROR: none
+      EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS: "false"
+      EXECUTIONS_DATA_SAVE_ON_PROGRESS: "false"
+      N8N_CONCURRENCY_PRODUCTION_LIMIT: "1"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./workflows:/workflows:ro
+    networks:
+      - acknowledgements
+    # No published port. The SSH tunnel targets the container's private IP.
+    mem_limit: 768m
+    memswap_limit: 768m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz/readiness').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 8
     restart: unless-stopped
 
   web:
@@ -28,6 +62,12 @@ services:
       - backend
     restart: unless-stopped
 
+networks:
+  acknowledgements:
+    # A normal bridge permits outbound Gmail SMTP, shared only by backend and n8n.
+    driver: bridge
+
 volumes:
+  n8n_data:
   caddy_data:
   caddy_config:

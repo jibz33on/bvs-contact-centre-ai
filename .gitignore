@@ -6,6 +6,7 @@
 *.key
 .aws/
 credentials*
+/deploy/n8n.env
 
 # Identity documents — only synthetic samples belong in samples/
 uploads/

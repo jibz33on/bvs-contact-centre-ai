@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # Deploy or update the app on the Lightsail server. Run from the repo root:  ./deploy/deploy.sh
 # Normally run automatically by deploy/auto-deploy.sh after CI passes on main.
-# First time only: create .env (SITE_ADDRESS) and backend/.env (chmod 600), see docker-compose.yml.
+# First time only: create .env, backend/.env and deploy/n8n.env, see deploy/n8n.md.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-for file in .env backend/.env; do
+for file in .env backend/.env deploy/n8n.env; do
   if [[ ! -f "$file" ]]; then
     echo "Missing $file - see the comments at the top of docker-compose.yml" >&2
     exit 1
   fi
 done
-chmod 600 backend/.env  # holds the AWS access key: owner-only
+chmod 600 backend/.env deploy/n8n.env  # server-only credentials: owner-only
 
 # DEPLOY_REF (set by auto-deploy.sh) pins the exact commit that passed CI.
 if [[ -n "${DEPLOY_REF:-}" ]]; then
@@ -20,7 +20,8 @@ if [[ -n "${DEPLOY_REF:-}" ]]; then
 else
   git pull --ff-only
 fi
-docker compose up -d --build
+docker compose config --quiet
+docker compose up -d --build --wait --wait-timeout 120
 docker image prune -f >/dev/null
 
 site=$(grep -E '^SITE_ADDRESS=' .env | cut -d= -f2)
