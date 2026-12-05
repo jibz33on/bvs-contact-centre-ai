@@ -12,6 +12,7 @@ Outcome = Literal[
     "greeting",
     "closing",
     "ask_for_name",
+    "ask_for_surname",
     "ask_for_reference",
     "application_lookup",
     "small_talk",
@@ -55,6 +56,9 @@ class PolicyResult:
     # A last sentence sent exactly as written, after any AI wording (e.g. how a person
     # will contact the customer about their ticket).
     footer: str = ""
+    # A first sentence sent exactly as written, before any AI wording (e.g. noting the
+    # details belong to someone other than the person who introduced themselves).
+    header: str = ""
     understood_by: Literal["nova", "rules"] = "rules"
     # How the wording was produced (Stage 4). The decision and facts never change.
     reply_source: Literal["nova", "template"] = "template"

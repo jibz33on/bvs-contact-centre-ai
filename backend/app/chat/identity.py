@@ -10,10 +10,15 @@ from app.chat.session_store import SessionMemory
 from app.chat.understanding import Understanding, understand_with_rules
 
 IdentityProblem = Literal["not-found", "name-mismatch"]
+# Customers name the reference many ways: "reference number", "ref", "application
+# number", "BVS number". All of them mean the same missing reference.
 NO_REFERENCE = re.compile(
-    r"\b(?:(?:don't|don’t|do not|don't think i|can't|can’t|cannot) (?:have|find|remember|know)"
-    r"|(?:lost|forgot|forgotten)|(?:no|without))\s+(?:(?:my|the|an?|application)\s+)*"
-    r"(?:application\s+)?reference\b",
+    r"\b(?:(?:don't|don’t|dont|do not|don't think i|can't|can’t|cant|cannot|"
+    r"couldn't|couldn’t) (?:have|find|remember|recall|know)"
+    r"|(?:lost|forgot|forgotten|misplaced)|(?:no|without))\s+"
+    r"(?:(?:my|the|an?|application|bvs)\s+)*"
+    r"(?:reference(?:\s+(?:number|no\.?|code))?|ref(?:\s+(?:number|no\.?))?"
+    r"|(?:application|bvs|tracking|case)\s+(?:number|no\.?|id|code))\b",
     re.IGNORECASE,
 )
 # Answers to "what's your reference?" that mean the customer doesn't have it.
@@ -58,6 +63,8 @@ SENTENCE_STARTERS = frozenset(
     {
         "i",
         "i'm",
+        "its",
+        "it's",
         "we",
         "you",
         "it",
@@ -203,12 +210,55 @@ def verified_application(
     return None
 
 
+# One name word, alone or after "it's", "I'm", "my surname is" and the like.
+SINGLE_NAME = re.compile(
+    r"^(?:(?:hi|hello|hey)\s+)?"
+    r"(?:(?:it'?s|i'?m|i am|this is|my (?:first |last |sur)?name is|surname(?: is)?"
+    r"|last name(?: is)?)\s+)?"
+    r"(?P<word>[^\W\d_]{2,}(?:[-'][^\W\d_]+)?)$",
+    re.IGNORECASE,
+)
+
+
+def _single_name_word(message: str) -> str | None:
+    text = REF.sub(" ", message).replace("’", "'").strip(DETAIL_PUNCTUATION)
+    match = SINGLE_NAME.fullmatch(" ".join(text.split()))
+    if match is None:
+        return None
+    word = match["word"]
+    if (
+        word.casefold() in NON_NAME_REPLIES
+        or word.casefold() in SENTENCE_STARTERS
+        or not has_wordlike_token([word])  # "asdf" is keyboard noise, not a name
+        or understand_with_rules(word).intent != "unknown"
+    ):
+        return None
+    return word.title()
+
+
+def _with_name_part(message: str, memory: SessionMemory) -> SessionMemory:
+    """A first name alone is kept until the surname comes; then they make the name.
+
+    "Its Aisha" while we wait for a full name keeps "Aisha" and the chat asks for the
+    surname; "Khan" (or "Khan, BVS-10234") then completes "Aisha Khan"."""
+    if memory.name is not None or memory.pending is None:
+        return memory
+    word = _single_name_word(message)
+    if word is None:
+        return memory
+    first = memory.introduced_as
+    if first and word.casefold() != first.casefold():
+        return replace(memory, name=f"{first} {word}")
+    return replace(memory, introduced_as=word)
+
+
 def _capture_details(
     message: str,
     memory: SessionMemory,
     understanding: Understanding,
     has_no_reference_message: bool,
 ) -> SessionMemory:
+    memory = _with_name_part(message, memory)
     submitted_name = _submitted_name(
         message, memory, understanding, has_no_reference_message
     )
@@ -267,6 +317,7 @@ def resolve_identity(
     )
     has_new_details = (
         captured.name != memory.name
+        or captured.introduced_as != memory.introduced_as
         or understanding.ref is not None
         or has_no_reference_message
     )

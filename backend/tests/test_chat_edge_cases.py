@@ -164,14 +164,24 @@ def test_four_unclear_real_sentences_trigger_a_handoff_when_waiting_for_a_name()
     assert isinstance(action, EscalateAction) and action.reason == "not-understood"
 
 
-def test_first_name_only_reasks_for_full_name(client: TestClient) -> None:
+def test_first_name_only_asks_just_for_the_surname(client: TestClient) -> None:
     _, first_name, complete = conversation(
         client, "Status of BVS-10234", "Aisha", "Aisha Khan"
     )
 
-    assert "full name" in first_name.reply
+    # The reference is already in hand, so only the surname is asked for.
+    assert first_name.reply == "Thanks, Aisha. What's your surname?"
     assert first_name.memory.name is first_name.memory.ref is None
     assert complete.memory.ref == "BVS-10234"
+
+
+def test_surname_alone_completes_the_name_with_a_reference_in_hand(
+    client: TestClient,
+) -> None:
+    *_, complete = conversation(client, "Status of BVS-10234", "Aisha", "Khan")
+
+    assert complete.memory.ref == "BVS-10234"
+    assert complete.memory.name == "Aisha Khan"
 
 
 @pytest.mark.parametrize("malformed", ["BVS-1023", "BVS 102345", "bvs10234x"])

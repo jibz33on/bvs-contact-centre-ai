@@ -7,6 +7,7 @@ from typing import Protocol
 
 from app.cases.application import Application
 from app.cases.demo_data import DEMO_APPLICATIONS as APPLICATIONS
+from app.cases.names import names_match
 
 
 class ApplicationRepository(Protocol):
@@ -34,13 +35,11 @@ class InMemoryApplicationRepository:
         return self._email_lookup_enabled
 
     def find_by_name_and_email(self, name: str, email: str) -> tuple[Application, ...]:
-        normalized_name = " ".join(name.lower().split())
         with self._lock:
             return tuple(
                 app
                 for app in self._applications.values()
-                if app.email.lower() == email.lower()
-                and " ".join(app.name.lower().split()) == normalized_name
+                if app.email.lower() == email.lower() and names_match(name, app.name)
             )
 
     def find(self, ref: str) -> Application | None:

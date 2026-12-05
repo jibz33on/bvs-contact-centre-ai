@@ -239,7 +239,7 @@ def test_seed_writes_the_fixed_days_open_and_preserves_null():
 )
 def test_correct_name_reuses_email(correction):
     chat = demo_chat(AISHA)
-    chat.say("Check my status", "ALisha khan", "I can't remember", EMAIL)
+    chat.say("Check my status", "Amina khan", "I can't remember", EMAIL)
     found = chat.send(correction)
     assert found.memory.ref == "BVS-10234"
     assert found.memory.name == "Aisha Khan"
@@ -247,7 +247,7 @@ def test_correct_name_reuses_email(correction):
 
 def test_wrong_name_retry_hands_over_without_restarting():
     chat = demo_chat(AISHA)
-    chat.say("Check my status", "ALisha khan", "I can't remember", EMAIL)
+    chat.say("Check my status", "Amina khan", "I can't remember", EMAIL)
     missed = chat.send("Its Maria")
     assert missed.reply.startswith(
         "I still couldn't find it, so I'll pass this to our team."
@@ -263,7 +263,7 @@ def test_wrong_name_retry_hands_over_without_restarting():
 
 def test_name_correction_before_email_is_retained():
     chat = demo_chat(AISHA)
-    chat.say("Check my status", "ALisha khan", "I can't remember", "Its Aisha")
+    chat.say("Check my status", "Amina khan", "I can't remember", "Its Aisha")
     assert chat.send(EMAIL).memory.ref == AISHA.ref
 
 
@@ -274,3 +274,143 @@ def test_name_after_handover_keeps_team_question_progress():
     chat.send("Aisha Khan?")
     after = chat.service._store.get(chat.session).memory.enquiry
     assert after == before
+
+
+# --- Fix 1: every common way of saying "I don't have my reference" ---
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "I can't remember my application number",
+        "I forgot my reference number",
+        "I don't have my BVS number",
+        "I lost my ref number",
+        "I can't recall my reference",
+        "I dont know my application number",
+    ],
+)
+def test_no_reference_phrasings_go_straight_to_the_email_question(message):
+    chat = demo_chat(AISHA)
+    _, _, asked = chat.say("Check my status", "Aisha Khan", message)
+    assert QUESTION in asked.reply
+
+
+@pytest.mark.parametrize(
+    "message", ["I want a refund", "My application number is BVS-10234"]
+)
+def test_no_reference_phrasing_does_not_catch_other_messages(message):
+    from app.chat.identity import NO_REFERENCE
+
+    assert NO_REFERENCE.search(message) is None
+
+
+# --- Fix 2: forgive a small first-name typo when the email matches exactly ---
+
+
+@pytest.mark.parametrize(
+    ("typed", "expected"),
+    [
+        ("Aisha Khan", True),
+        ("aisha  KHAN", True),
+        ("Alisha Khan", True),
+        ("Aysha Khan", True),
+        ("Aish Khan", True),
+        ("Amina Khan", False),
+        ("Aisha Kahn", False),
+        ("John Smith", False),
+        ("Aisha", False),
+    ],
+)
+def test_close_name_rules(typed, expected):
+    from app.cases.names import names_match
+
+    assert names_match(typed, "Aisha Khan") is expected
+
+
+def test_short_first_names_must_match_exactly():
+    from app.cases.names import names_match
+
+    assert names_match("Li Wei", "Li Wei")
+    assert not names_match("Lu Wei", "Li Wei")
+
+
+def test_typo_in_first_name_is_found_with_the_exact_email():
+    chat = demo_chat(AISHA)
+    chat.say("Check my status", "Alisha Khan, I don't have my reference")
+    found = chat.send(EMAIL)
+    assert found.memory.ref == AISHA.ref
+    assert found.memory.name == "Aisha Khan"
+
+
+def test_wrong_person_with_the_right_email_is_not_found():
+    chat = demo_chat(AISHA)
+    chat.say("Check my status", "John Smith, I don't have my reference")
+    assert chat.send(EMAIL).reply == FIRST_MISS
+
+
+# --- Fix 3: say so when the details belong to someone else ---
+
+OTHER_PERSON = "Just to check, you're asking about Omar Haddad's application."
+
+
+def test_introduced_as_one_person_then_another_persons_details_is_noted():
+    chat = demo_chat(*APPLICATIONS)
+    _, answer = chat.say(
+        "Hi I am Aisha",
+        "Omar Haddad, BVS-10102. What is the status of my application?",
+    )
+    assert answer.reply.startswith(OTHER_PERSON)
+    assert answer.memory.ref == "BVS-10102"
+    assert "approved" in answer.reply.lower()
+
+
+def test_same_person_gets_no_note():
+    chat = demo_chat(*APPLICATIONS)
+    _, answer = chat.say(
+        "Hi I am Omar",
+        "Omar Haddad, BVS-10102. What is the status of my application?",
+    )
+    assert "Just to check" not in answer.reply
+
+
+def test_note_is_said_once():
+    chat = demo_chat(*APPLICATIONS)
+    chat.say(
+        "Hi I am Aisha",
+        "Omar Haddad, BVS-10102. What is the status of my application?",
+    )
+    assert "Just to check" not in chat.send("Is there anything missing?").reply
+
+
+# --- Fix 4: a first name alone gets a surname question ---
+
+SURNAME = "What's your surname?"
+
+
+@pytest.mark.parametrize("first", ["Its Aisha", "It's Aisha", "I'm Aisha"])
+def test_first_name_alone_asks_for_the_surname(first):
+    chat = demo_chat(AISHA)
+    _, asked = chat.say("I need an update on my visa", first)
+    assert asked.reply.startswith("Thanks, Aisha.")
+    assert SURNAME in asked.reply
+
+
+def test_surname_completes_the_name():
+    chat = demo_chat(AISHA)
+    _, _, answer = chat.say("I need an update on my visa", "Its Aisha", "Khan")
+    assert answer.memory.name == "Aisha Khan"
+    assert "reference" in answer.reply
+
+
+def test_introduced_first_name_asks_for_the_surname_with_a_case_request():
+    chat = demo_chat(AISHA)
+    _, asked = chat.say("Hi I am Aisha", "I need an update on my visa")
+    assert SURNAME in asked.reply
+
+
+def test_surname_and_reference_together_verify():
+    chat = demo_chat(AISHA)
+    chat.say("I need an update on my visa", "Its Aisha")
+    answer = chat.send("Khan, BVS-10234")
+    assert answer.memory.ref == AISHA.ref

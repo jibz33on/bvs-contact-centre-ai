@@ -15,6 +15,7 @@ from sqlalchemy.exc import (
 )
 
 from app.cases.applications import Application, InMemoryApplicationRepository
+from app.cases.names import names_match
 from app.integrations.db import DatabaseConfigError, get_engine
 
 logger = logging.getLogger(__name__)
@@ -85,20 +86,16 @@ class PostgresApplicationRepository:
         )
 
     def _find_by_name_and_email(self, name: str, email: str) -> tuple[Application, ...]:
-        query = (
-            _SELECT
-            + """
-            WHERE lower(c.email) = :email
-              AND lower(regexp_replace(btrim(c.full_name), '[[:space:]]+', ' ', 'g')) = :name
-            ORDER BY a.ref
-        """
-        )
+        # The exact email narrows it to one customer; the name check (which forgives a
+        # one-letter first-name slip) runs here rather than in SQL.
+        query = _SELECT + " WHERE lower(c.email) = :email ORDER BY a.ref"
         with self._engine().connect() as connection:
-            rows = connection.execute(
-                text(query),
-                {"name": " ".join(name.lower().split()), "email": email.lower()},
-            ).mappings()
-            return tuple(Application(**row) for row in rows)
+            rows = connection.execute(text(query), {"email": email.lower()}).mappings()
+            return tuple(
+                application
+                for application in (Application(**row) for row in rows)
+                if names_match(name, application.name)
+            )
 
     def update_appointment(self, ref: str, slot: str) -> Application:
         return self._with_fallback(

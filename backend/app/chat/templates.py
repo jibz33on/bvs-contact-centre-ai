@@ -96,6 +96,16 @@ def ask_for_details(name: str | None, has_ref: bool, is_complaint: bool) -> str:
     return f"{opening} {question}"
 
 
+def ask_for_surname(first_name: str, has_ref: bool) -> str:
+    question = f"Thanks, {first_name}. What's your surname?"
+    if has_ref:
+        return question
+    return (
+        f"{question} If you have your application reference too (it starts with "
+        "BVS), send it along."
+    )
+
+
 def malformed_reference(name: str | None, digits: int) -> str:
     if digits < REFERENCE_DIGITS:
         problem = "looks a digit or two short"

@@ -293,11 +293,17 @@ class ChatService:
         return self._responder.phrase(result, session.turns, model_message or message)
 
 
+def _with_fixed_lines(result: PolicyResult) -> str:
+    """The reply with its exact first and last sentences, which Nova never rewords."""
+    reply = f"{result.header} {result.reply}" if result.header else result.reply
+    return f"{reply}\n\n{result.footer}" if result.footer else reply
+
+
 def _response(session_id: str, result: PolicyResult, is_new: bool) -> ChatResponse:
     memory = result.memory
     return ChatResponse(
         session_id=UUID(session_id),
-        reply=f"{result.reply}\n\n{result.footer}" if result.footer else result.reply,
+        reply=_with_fixed_lines(result),
         understood=result.understood,
         memory=MemoryOut(
             name=memory.name,

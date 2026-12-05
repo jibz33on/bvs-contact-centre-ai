@@ -44,6 +44,7 @@ FIXED_OUTCOMES = frozenset(
         "confirm_slot_change",
         "enquiry_questions",
         "enquiry_email",
+        "ask_for_surname",
     }
 )
 

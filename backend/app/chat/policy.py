@@ -106,7 +106,24 @@ def decide(
         ),
         updated,
     )
-    return _route(message, turn, identity, repository)
+    return _note_other_person(_route(message, turn, identity, repository), memory)
+
+
+def _note_other_person(result: PolicyResult, before: SessionMemory) -> PolicyResult:
+    """Say so when verified details belong to someone other than who introduced
+    themselves ("I am Aisha", then Omar's name and reference). People often ask for a
+    family member, so the case is still shown; the chat just shows it noticed."""
+    introduced = before.introduced_as
+    application_name = result.memory.name
+    if not (introduced and application_name and result.memory.ref):
+        return result
+    if application_name.split()[0].casefold() == introduced.casefold():
+        return result
+    return replace(
+        result,
+        header=f"Just to check, you're asking about {application_name}'s application.",
+        memory=replace(result.memory, introduced_as=None),
+    )
 
 
 def _person_first(
@@ -256,6 +273,14 @@ def _request_identity(
         if turn.memory.lookup_finished and turn.memory.enquiry is not None:
             return enquiry.resume(turn.memory, turn.memory.enquiry, opening="")
         return enquiry.start(turn, message)
+    if not has_name and turn.memory.introduced_as:
+        return turn.answer(
+            "ask_for_surname",
+            templates.ask_for_surname(
+                turn.memory.introduced_as, turn.memory.candidate_ref is not None
+            ),
+            {"prompt": "surname"},
+        )
     if not has_name and turn.understood.intent == "unknown":
         return edge_cases.retry_name(turn)
     return turn.answer(
