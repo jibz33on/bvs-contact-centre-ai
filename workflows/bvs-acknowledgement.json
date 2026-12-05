@@ -1,0 +1,116 @@
+{
+  "name": "BVS acknowledgement email",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bvs-acknowledgement",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "56c4b3a5-71a2-4099-8150-c023ad82db0b",
+      "name": "Acknowledgement webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -256,
+        -16
+      ],
+      "webhookId": "cbe3bc99-3b3e-4370-8c26-b762f2fb796a"
+    },
+    {
+      "parameters": {
+        "fromEmail": "<sender mailbox for the existing SMTP credential>",
+        "toEmail": "={{ $json.body.email }}",
+        "subject": "We've received your request \u2013 BVS Global",
+        "emailFormat": "text",
+        "text": "={{ `Hi ${$json.body.first_name},\nThanks for contacting BVS Global. We've received your request about ${$json.body.topic}.\nOur ${$json.body.team} will contact you within ${$json.body.reply_time}.\nPlease don't reply to this email.` }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "12dcddf7-a434-41e9-ab73-d0e2f300b716",
+      "name": "Send acknowledgement",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        -16
+      ],
+      "webhookId": "781df05a-fa83-4430-a49c-b29f52ca6493",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"success\":true}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "92eff9df-a282-4fc2-8e0e-511b84ca0edf",
+      "name": "Email accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        272,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"success\":false}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "c2d46b84-fd6c-4c3a-bf4a-8179279c9996",
+      "name": "Email failed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        272,
+        112
+      ]
+    }
+  ],
+  "connections": {
+    "Acknowledgement webhook": {
+      "main": [
+        [
+          {
+            "node": "Send acknowledgement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send acknowledgement": {
+      "main": [
+        [
+          {
+            "node": "Email accepted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": []
+}

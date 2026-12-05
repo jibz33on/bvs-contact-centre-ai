@@ -14,6 +14,7 @@ from app.chat.schemas import ChatRequest, ChatResponse
 from app.chat.service import ChatService
 from app.chat.session_store import InMemorySessionStore
 from app.config import get_settings
+from app.integrations.acknowledgement import acknowledgement_sender
 from app.integrations.bedrock import chat_bedrock_models
 
 router = APIRouter(tags=["chat"])
@@ -68,6 +69,7 @@ def get_chat_service() -> ChatService:
         repository=PostgresApplicationRepository(),
         nova=get_chat_nova(),
         responder=get_chat_responder(),
+        acknowledgement=acknowledgement_sender(settings),
     )
 
 

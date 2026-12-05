@@ -87,6 +87,9 @@ class ChatSession:
     # The last message handled, so a retried request gets the same reply instead of a new turn.
     last_message_id: str | None = None
     last_response: ChatResponse | None = None
+    # One ticket per chat. Preserve its first handoff for a later contactEmail action.
+    acknowledgement_ticket: tuple[str, Team, Priority] | None = None
+    acknowledgement_attempted: bool = False
 
 
 class SessionStore(Protocol):

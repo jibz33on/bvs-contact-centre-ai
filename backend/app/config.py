@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     chat_reply_fallback_model: str = "amazon.nova-lite-v1:0"
     chat_reply_timeout_seconds: int = Field(default=5, ge=1)
     chat_reply_history_messages: int = Field(default=6, ge=0)
+
+    # Optional local n8n acknowledgement delivery. Empty URL disables sending.
+    n8n_ack_webhook_url: str = ""
+    n8n_webhook_secret: SecretStr = SecretStr("")
 
     # CloudWatch: JSON logs (and metrics embedded in them) are shipped to this log group when enabled.
     cloudwatch_enabled: bool = False

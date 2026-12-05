@@ -13,9 +13,20 @@ from app.chat.identity import forgive_reference
 from app.chat.nova_reply import NovaResponder
 from app.chat.nova_understanding import NovaUnderstander
 from app.chat.policy import PolicyResult, continue_application_lookup, decide
-from app.chat.schemas import ChatRequest, ChatResponse, MemoryOut, ReplyMeta
+from app.chat.schemas import (
+    ChatRequest,
+    ChatResponse,
+    ContactEmailAction,
+    EscalateAction,
+    MemoryOut,
+    Priority,
+    ReplyMeta,
+    Team,
+)
 from app.chat.session_store import ChatSession, ChatTurn, SessionStore
+from app.chat.triage import REPLY_HOURS
 from app.chat.understanding import understand, understand_with_rules
+from app.integrations.acknowledgement import Acknowledgement, AcknowledgementSender
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +55,9 @@ class ChatService:
         repository: ApplicationRepository | None = None,
         nova: NovaUnderstander | None = None,
         responder: NovaResponder | None = None,
+        acknowledgement: AcknowledgementSender | None = None,
     ) -> None:
+        self._acknowledgement = acknowledgement
         self._store = store
         self._nova = nova
         self._responder = responder
@@ -115,6 +128,11 @@ class ChatService:
             ChatTurn("customer", edge_cases.EMAIL.sub(EMAIL_MARKER, message)),
             ChatTurn("assistant", response.reply),
         )
+        try:
+            acknowledgement = self._prepare_acknowledgement(session, result)
+        except Exception:  # noqa: BLE001 - acknowledgement lookup must not break chat
+            logger.warning("acknowledgement delivery failed reason=prepare")
+            acknowledgement = (session.acknowledgement_ticket, None)
         self._store.save(
             replace(
                 session,
@@ -122,7 +140,41 @@ class ChatService:
                 memory=result.memory,
                 last_message_id=message_id,
                 last_response=response,
+                acknowledgement_ticket=acknowledgement[0],
+                acknowledgement_attempted=session.acknowledgement_attempted
+                or acknowledgement[1] is not None,
             )
+        )
+
+        if acknowledgement[1] is not None and self._acknowledgement is not None:
+            try:
+                self._acknowledgement.submit(acknowledgement[1])
+            except Exception:  # noqa: BLE001 - side effects cannot break a saved reply
+                logger.warning("acknowledgement delivery failed reason=sender")
+
+    def _prepare_acknowledgement(
+        self, session: ChatSession, result: PolicyResult
+    ) -> tuple[tuple[str, Team, Priority] | None, Acknowledgement | None]:
+        ticket = session.acknowledgement_ticket
+        if self._acknowledgement is None or session.acknowledgement_attempted:
+            return ticket, None
+        email = None
+        for action in result.actions:
+            if isinstance(action, EscalateAction):
+                ticket = ticket or (action.category, action.team, action.priority)
+                email = result.acknowledgement_email or action.contact_email
+            elif isinstance(action, ContactEmailAction):
+                email = action.email
+        if ticket is None or email is None or not edge_cases.EMAIL.fullmatch(email):
+            return ticket, None
+        category, team, priority = ticket
+        name = result.memory.name or result.memory.introduced_as or "there"
+        return ticket, Acknowledgement(
+            email=email,
+            first_name=name.split()[0],
+            topic=category,
+            team=team,
+            reply_time=f"{REPLY_HOURS[priority]} hours",
         )
 
     def _redacted_reply(self, session: ChatSession, message: str) -> PolicyResult:

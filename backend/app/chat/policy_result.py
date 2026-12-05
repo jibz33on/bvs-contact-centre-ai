@@ -1,7 +1,7 @@
 """Immutable turn and result types shared by the chat decision modules."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Literal
 
@@ -61,6 +61,8 @@ class PolicyResult:
     reply_model: str | None = None
     reply_latency_ms: int = 0
     reply_fallback: bool = False
+    # Internal delivery destination, never included in model facts or API responses.
+    acknowledgement_email: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)

@@ -587,4 +587,4 @@ def _escalate(
         facts,
         actions=(action, *_upload(application)),
     )
-    return replace(result, footer=footer)
+    return replace(result, footer=footer, acknowledgement_email=email or contact)
