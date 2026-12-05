@@ -214,3 +214,42 @@ def test_ticket_api_masks_quoted_email_in_staff_reply_conversation_and_history()
                 assert "s•••@example.test" in response.text
     finally:
         app.dependency_overrides.pop(get_tickets, None)
+
+
+def test_list_keeps_newest_200_and_detail_keeps_older_ticket():
+    tickets = InMemoryTicketRepository()
+    for _ in range(205):
+        chat(tickets)("talk to a person")
+    listed = tickets.list()
+    assert len(listed) == 200
+    assert [int(t.number) for t in listed] == list(range(1246, 1046, -1))
+    assert tickets.get("1042") is not None
+
+
+def test_ticket_read_and_write_limits_are_separate():
+    from app.chat.rate_limit import SlidingWindowRateLimiter
+    from app.routes.tickets import get_read_limiter, get_write_limiter
+
+    app.dependency_overrides[get_tickets] = InMemoryTicketRepository
+    app.dependency_overrides[get_read_limiter] = lambda: reads
+    app.dependency_overrides[get_write_limiter] = lambda: writes
+    reads = SlidingWindowRateLimiter(3, 60)
+    writes = SlidingWindowRateLimiter(1, 60)
+    try:
+        with TestClient(app) as client:
+            assert (
+                client.patch(
+                    "/api/tickets/1042", json={"status": "Resolved"}
+                ).status_code
+                == 404
+            )
+            blocked = client.patch("/api/tickets/1042", json={"status": "Resolved"})
+            assert blocked.status_code == 429
+            assert int(blocked.headers["Retry-After"]) > 0
+            assert client.get("/api/tickets").status_code == 200
+            assert client.get("/api/tickets/1042").status_code == 404
+            assert client.get("/api/tickets").status_code == 200
+            assert client.get("/api/tickets/1042").status_code == 429
+    finally:
+        for dependency in (get_tickets, get_read_limiter, get_write_limiter):
+            app.dependency_overrides.pop(dependency, None)

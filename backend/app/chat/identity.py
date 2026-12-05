@@ -309,3 +309,21 @@ def forgive_reference(message: str, memory: SessionMemory) -> str:
     if len(numbers) != 1:
         return message
     return BARE_REFERENCE.sub(lambda match: f"BVS-{match[1]}", message)
+
+
+def lookup_name(message: str, previous: str | None) -> str | None:
+    """Read an explicit correction, retaining the surname for a first name."""
+    text = message.strip(DETAIL_PUNCTUATION)
+    explicit = re.match(r"^(?:my name is|it['’]?s)\s+(.+)$", text, re.IGNORECASE)
+    candidate = explicit[1] if explicit else text
+    full = plain_name(candidate)
+    if full:
+        return full
+    if (
+        explicit
+        and re.fullmatch(r"[^\W\d_]+(?:[-'’][^\W\d_]+)*", candidate)
+        and previous
+        and len(previous.split()) > 1
+    ):
+        return candidate + " " + " ".join(previous.split()[1:])
+    return None

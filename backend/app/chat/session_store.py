@@ -69,6 +69,7 @@ class SessionMemory:
     # A customer without a usable reference: what they've told us and what we're asking.
     enquiry: EnquiryState | None = None
     application_lookup: ApplicationLookup | None = None
+    lookup_finished: bool = False
     small_talk: int = 0
     # A first name the customer introduced themselves with, used only for wording.
     introduced_as: str | None = None

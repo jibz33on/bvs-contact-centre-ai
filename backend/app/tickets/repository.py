@@ -251,7 +251,11 @@ class InMemoryTicketRepository:
 
     def list(self) -> list[Ticket]:
         with self._lock:
-            return list(self._tickets.values())
+            return sorted(
+                self._tickets.values(),
+                key=lambda ticket: (ticket.created_at, int(ticket.number)),
+                reverse=True,
+            )[:200]
 
     def get(self, number: str) -> Ticket | None:
         with self._lock:

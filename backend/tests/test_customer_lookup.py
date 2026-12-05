@@ -3,6 +3,8 @@ from dataclasses import asdict, replace
 from datetime import date
 from unittest.mock import Mock
 
+import pytest
+
 from app.cases.application import Application
 from app.cases.applications import APPLICATIONS, InMemoryApplicationRepository
 from app.cases.postgres import PostgresApplicationRepository
@@ -229,3 +231,46 @@ def test_seed_writes_the_fixed_days_open_and_preserves_null():
     assert rows[AISHA.ref][1] == 14
     assert rows[APPLICATIONS[1].ref][1] is None
     assert all("days_open = EXCLUDED.days_open" in sql for sql, _ in rows.values())
+
+
+@pytest.mark.parametrize(
+    "correction",
+    ["Its Aisha", "It's Aisha Khan", "Aisha Khan?", "my name is Aisha Khan!"],
+)
+def test_correct_name_reuses_email(correction):
+    chat = demo_chat(AISHA)
+    chat.say("Check my status", "ALisha khan", "I can't remember", EMAIL)
+    found = chat.send(correction)
+    assert found.memory.ref == "BVS-10234"
+    assert found.memory.name == "Aisha Khan"
+
+
+def test_wrong_name_retry_hands_over_without_restarting():
+    chat = demo_chat(AISHA)
+    chat.say("Check my status", "ALisha khan", "I can't remember", EMAIL)
+    missed = chat.send("Its Maria")
+    assert missed.reply.startswith(
+        "I still couldn't find it, so I'll pass this to our team."
+    )
+    answer = chat.send("Aisha khan?")
+    assert QUESTION not in answer.reply
+    assert answer.memory.ref is None
+    assert (
+        chat.service._store.get(str(answer.session_id)).memory.application_lookup
+        is None
+    )
+
+
+def test_name_correction_before_email_is_retained():
+    chat = demo_chat(AISHA)
+    chat.say("Check my status", "ALisha khan", "I can't remember", "Its Aisha")
+    assert chat.send(EMAIL).memory.ref == AISHA.ref
+
+
+def test_name_after_handover_keeps_team_question_progress():
+    chat = start_lookup()
+    chat.say(WRONG_EMAIL, "different@example.com", "Visa")
+    before = chat.service._store.get(chat.session).memory.enquiry
+    chat.send("Aisha Khan?")
+    after = chat.service._store.get(chat.session).memory.enquiry
+    assert after == before

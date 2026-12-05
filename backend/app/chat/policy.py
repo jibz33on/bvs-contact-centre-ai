@@ -9,6 +9,7 @@ from app.chat.enquiry import OpenEnquiry
 from app.chat.identity import (
     Identity,
     IdentityProblem,
+    lookup_name,
     name_beside_bad_reference,
     plain_name,
     resolve_identity,
@@ -245,13 +246,15 @@ def _request_identity(
     if turn.memory.no_reference:
         if turn.memory.escalation is not None:
             return _escalate("", turn, "case-lookup", None)  # already with the team
-        if repository.email_lookup_enabled:
+        if repository.email_lookup_enabled and not turn.memory.lookup_finished:
             lookup = ApplicationLookup(enquiry.draft(turn.memory, message))
             return _lookup_turn(replace(turn.memory, application_lookup=lookup)).answer(
                 "application_lookup",
                 LOOKUP_EMAIL,
                 {},
             )
+        if turn.memory.lookup_finished and turn.memory.enquiry is not None:
+            return enquiry.resume(turn.memory, turn.memory.enquiry, opening="")
         return enquiry.start(turn, message)
     if not has_name and turn.understood.intent == "unknown":
         return edge_cases.retry_name(turn)
@@ -292,11 +295,15 @@ def continue_application_lookup(
         return _lookup_choices(turn, lookup.choices)
 
     supplied_email = edge_cases.EMAIL.search(message)
+    corrected_name = (
+        lookup_name(message, memory.name) if supplied_email is None else None
+    )
     if lookup.email_retry and supplied_email is None:
         answer = message.strip(" .!?").casefold()
         if answer == PASS_TO_TEAM.casefold():
             return enquiry.resume(
-                replace(memory, application_lookup=None), lookup.enquiry
+                replace(memory, application_lookup=None, lookup_finished=True),
+                lookup.enquiry,
             )
         if answer == TRY_ANOTHER_EMAIL.casefold():
             return turn.answer("application_lookup", LOOKUP_EMAIL, {})
@@ -306,15 +313,25 @@ def continue_application_lookup(
         and message.strip(" .!").lower()
         in {"i have no email", "i don't have email", "i didn't apply with an email"}
     ):
-        return enquiry.resume(replace(memory, application_lookup=None), lookup.enquiry)
+        return enquiry.resume(
+            replace(memory, application_lookup=None, lookup_finished=True),
+            lookup.enquiry,
+        )
     if supplied_email is None and (
         reading.intent in enquiry.OTHER_REQUESTS or reading.intent == "faq"
     ):
         return None
+    if corrected_name:
+        memory = replace(memory, name=corrected_name)
+        turn = _lookup_turn(memory)
+    if lookup.email_retry and supplied_email is None and corrected_name is None:
+        return turn.answer("application_lookup", LOOKUP_EMAIL, {})
     email = supplied_email[0] if supplied_email else lookup.email
     if email is None:
         return turn.answer("application_lookup", LOOKUP_EMAIL, {})
-    if lookup.email_retry:
+    if corrected_name:
+        name = corrected_name
+    elif lookup.email_retry:
         name = memory.name
     elif supplied_email:
         name_text = message[: supplied_email.start()]
@@ -335,7 +352,7 @@ def continue_application_lookup(
     if not matches:
         if lookup.email_retry:
             result = enquiry.resume(
-                replace(turn.memory, application_lookup=None),
+                replace(turn.memory, application_lookup=None, lookup_finished=True),
                 lookup.enquiry,
                 opening="",
             )
@@ -346,7 +363,7 @@ def continue_application_lookup(
                     f"A few quick questions so they can track it down. {result.reply}"
                 ),
             )
-        retry = replace(lookup, email=None, email_retry=True)
+        retry = replace(lookup, email=email, email_retry=True)
         return _lookup_turn(replace(turn.memory, application_lookup=retry)).answer(
             "application_lookup",
             LOOKUP_NOT_FOUND,

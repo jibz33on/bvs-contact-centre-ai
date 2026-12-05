@@ -184,7 +184,9 @@ class PostgresTicketRepository:
         with self._transaction() as connection:
             rows = (
                 connection.execute(
-                    text(_SELECT + " ORDER BY t.created_at DESC, t.number DESC")
+                    text(
+                        _SELECT + " ORDER BY t.created_at DESC, t.number DESC LIMIT 200"
+                    )
                 )
                 .mappings()
                 .all()
