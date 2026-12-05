@@ -24,7 +24,7 @@ T = TypeVar("T")
 _SELECT = """
     SELECT a.ref, c.full_name AS name, a.service, a.status, a.step, c.email,
            c.phone, a.previous_contacts, a.blocker, a.appointment, a.travel_date,
-           CURRENT_DATE - a.opened_on AS days_open
+           a.days_open
     FROM applications AS a
     JOIN customers AS c ON c.id = a.customer_id
 """

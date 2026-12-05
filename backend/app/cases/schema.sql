@@ -17,9 +17,13 @@ CREATE TABLE IF NOT EXISTS applications (
     blocker text,
     appointment text,
     travel_date text,
-    opened_on date NOT NULL,
+    days_open integer CHECK (days_open >= 0),
     previous_contacts integer NOT NULL CHECK (previous_contacts >= 0)
 );
+
+ALTER TABLE applications
+    ADD COLUMN IF NOT EXISTS days_open integer CHECK (days_open >= 0),
+    DROP COLUMN IF EXISTS opened_on;
 
 CREATE INDEX IF NOT EXISTS applications_customer_id_idx ON applications (customer_id);
 

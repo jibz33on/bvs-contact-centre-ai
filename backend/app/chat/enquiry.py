@@ -377,9 +377,10 @@ def resume(
     return _next(
         memory,
         state,
-        opening
-        or f"No problem, {first}, we can find it another way. A few quick questions "
-        "so our team can track it down.",
+        f"No problem, {first}, we can find it another way. A few quick questions "
+        "so our team can track it down."
+        if opening is None
+        else opening,
     )
 
 

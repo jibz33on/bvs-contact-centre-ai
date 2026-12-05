@@ -50,6 +50,7 @@ class ApplicationLookup:
     enquiry: EnquiryState
     email: str | None = None
     choices: tuple[Application, ...] = ()
+    email_retry: bool = False
 
 
 @dataclass(frozen=True)

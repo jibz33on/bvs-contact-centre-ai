@@ -25,10 +25,10 @@ _CUSTOMER = text("""
 _APPLICATION = text("""
     INSERT INTO applications (
         ref, customer_id, service, status, step, blocker, appointment,
-        travel_date, opened_on, previous_contacts
+        travel_date, days_open, previous_contacts
     ) VALUES (
         :ref, :customer_id, :service, :status, :step, :blocker, :appointment,
-        :travel_date, CURRENT_DATE - CAST(:days_open AS integer), :previous_contacts
+        :travel_date, :days_open, :previous_contacts
     )
     ON CONFLICT (ref) DO UPDATE SET
         service = EXCLUDED.service,
@@ -37,7 +37,7 @@ _APPLICATION = text("""
         blocker = EXCLUDED.blocker,
         appointment = EXCLUDED.appointment,
         travel_date = EXCLUDED.travel_date,
-        opened_on = EXCLUDED.opened_on,
+        days_open = EXCLUDED.days_open,
         previous_contacts = EXCLUDED.previous_contacts
     WHERE applications.customer_id = EXCLUDED.customer_id
     RETURNING ref
@@ -70,7 +70,6 @@ def seed_demo(engine: Engine, inbox: str) -> None:
                     NAMESPACE_URL, f"bvs-contact-centre-ai/demo/{application.ref}"
                 ),
                 "email": f"{local}+{first}@{domain}",
-                "days_open": application.days_open or 0,
             }
             connection.execute(_CUSTOMER, params)
             if connection.execute(_APPLICATION, params).scalar_one_or_none() is None:

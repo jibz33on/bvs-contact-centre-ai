@@ -38,6 +38,16 @@ CONTACT_LINE_REASONS = frozenset(
 )
 
 
+LOOKUP_EMAIL = "What's the email you applied with?"
+LOOKUP_NOT_FOUND = (
+    "I couldn't find an application with that name and email. It may be under a "
+    "different email address. Would you like to try another one, or shall I pass "
+    "this to our team to find it for you?"
+)
+TRY_ANOTHER_EMAIL = "Try another email"
+PASS_TO_TEAM = "Pass it to the team"
+
+
 def decide(
     message: str,
     understanding: Understanding,
@@ -239,7 +249,7 @@ def _request_identity(
             lookup = ApplicationLookup(enquiry.draft(turn.memory, message))
             return _lookup_turn(replace(turn.memory, application_lookup=lookup)).answer(
                 "application_lookup",
-                "What's the email you applied with?",
+                LOOKUP_EMAIL,
                 {},
             )
         return enquiry.start(turn, message)
@@ -282,6 +292,15 @@ def continue_application_lookup(
         return _lookup_choices(turn, lookup.choices)
 
     supplied_email = edge_cases.EMAIL.search(message)
+    if lookup.email_retry and supplied_email is None:
+        answer = message.strip(" .!?").casefold()
+        if answer == PASS_TO_TEAM.casefold():
+            return enquiry.resume(
+                replace(memory, application_lookup=None), lookup.enquiry
+            )
+        if answer == TRY_ANOTHER_EMAIL.casefold():
+            return turn.answer("application_lookup", LOOKUP_EMAIL, {})
+
     if enquiry.declines_email(message, reading) or (
         supplied_email is None
         and message.strip(" .!").lower()
@@ -294,10 +313,10 @@ def continue_application_lookup(
         return None
     email = supplied_email[0] if supplied_email else lookup.email
     if email is None:
-        return turn.answer(
-            "application_lookup", "What's the email you applied with?", {}
-        )
-    if supplied_email:
+        return turn.answer("application_lookup", LOOKUP_EMAIL, {})
+    if lookup.email_retry:
+        name = memory.name
+    elif supplied_email:
         name_text = message[: supplied_email.start()]
         name = plain_name(name_text.strip(" ,.;:")) or memory.name
     else:
@@ -314,10 +333,28 @@ def continue_application_lookup(
     turn = _lookup_turn(replace(memory, name=name))
     matches = repository.find_by_name_and_email(name, email)
     if not matches:
-        return enquiry.resume(
-            replace(turn.memory, application_lookup=None),
-            lookup.enquiry,
-            opening=templates.INVALID_DETAILS,
+        if lookup.email_retry:
+            result = enquiry.resume(
+                replace(turn.memory, application_lookup=None),
+                lookup.enquiry,
+                opening="",
+            )
+            return replace(
+                result,
+                reply=(
+                    "I still couldn't find it, so I'll pass this to our team. "
+                    f"A few quick questions so they can track it down. {result.reply}"
+                ),
+            )
+        retry = replace(lookup, email=None, email_retry=True)
+        return _lookup_turn(replace(turn.memory, application_lookup=retry)).answer(
+            "application_lookup",
+            LOOKUP_NOT_FOUND,
+            {},
+            tuple(
+                Chip(label=option, say=option)
+                for option in (TRY_ANOTHER_EMAIL, PASS_TO_TEAM)
+            ),
         )
     if len(matches) == 1:
         return _finish_lookup(turn, matches[0])
