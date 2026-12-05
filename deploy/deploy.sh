@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploy or update the app on the Lightsail server. Run from the repo root:  ./deploy/deploy.sh
 # Normally run automatically by deploy/auto-deploy.sh after CI passes on main.
-# First time only: create .env, backend/.env and deploy/n8n.env, see deploy/n8n.md.
+# First time only: create .env, backend/.env and deploy/n8n.env (see docker-compose.yml and deploy/n8n.env.example).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
