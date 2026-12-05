@@ -125,36 +125,41 @@ def test_lowercase_full_name_is_accepted(client: TestClient, name: str) -> None:
     assert "**passport copy**" in verified.reply
 
 
-def test_four_nonsense_replies_never_escalate_or_loop_on_the_name_prompt() -> None:
+def test_repeated_nonsense_never_escalates_and_closes_politely() -> None:
     requested, first, second, third, fourth = policy_conversation(
         "Status of BVS-10102", "asdf", "QWERTY", "aaaaaa", "bcdf"
     )
 
     assert requested.outcome == "ask_for_name"
     assert "For example, Aisha Khan" in first.reply
-    fallback = (
+    assert second.reply == (
         "I'm not able to help with that. When you're ready, just tell me what you need."
     )
     labels = ["Use Aisha's details", "Check a status", "Move an appointment", "Fees"]
-    for turn in (second, third, fourth):
-        assert turn.reply == fallback
-        assert [chip.label for chip in turn.chips] == labels
+    assert [chip.label for chip in second.chips] == labels
+    for turn in (third, fourth):
+        assert turn.reply == templates.CHAT_CLOSED
+        assert not turn.chips
     for turn in (first, second, third, fourth):
         assert_case_is_private(turn)
         assert turn.memory.name is None and turn.memory.escalation is None
         assert not turn.actions
 
 
-def test_two_unclear_real_sentences_trigger_a_handoff_when_waiting_for_a_name() -> None:
-    _, retry, handoff = policy_conversation(
+def test_four_unclear_real_sentences_trigger_a_handoff_when_waiting_for_a_name() -> (
+    None
+):
+    _, retry, *_, handoff = policy_conversation(
         "Status of BVS-10102",
         "I have no clue what you mean",
         "I am trying to work it out",
+        "it is hard to say",
+        "I really cannot explain",
     )
 
     assert retry.reply == "I need your full name to look this up."
     assert retry.memory.name is None and retry.memory.misunderstood == 1
-    assert handoff.outcome == "escalated" and handoff.memory.misunderstood == 2
+    assert handoff.outcome == "escalated" and handoff.memory.misunderstood == 4
     (action,) = handoff.actions
     assert isinstance(action, EscalateAction) and action.reason == "not-understood"
 

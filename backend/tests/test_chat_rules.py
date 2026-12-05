@@ -103,7 +103,7 @@ def test_faq_weights_phrases_and_keeps_first_entry_on_ties() -> None:
         ("complaint", "late", "BVS-10090", "Front desk", "Medium", "Reply"),
         ("urgent-travel", "I fly Saturday", "BVS-10311", "Visa team", "High", "Call"),
         ("unsupported-language", "مرحبا", "", "Front desk", "Medium", "Arabic"),
-        ("not-understood", "???", "", "Front desk", "Low", "Read"),
+        ("not-understood", "???", "", "Front desk", "Low", "Read the chat"),
     ],
 )
 def test_triage_matches_the_browser_rules(

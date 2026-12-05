@@ -55,7 +55,7 @@ class SessionMemory:
     # Only verified references go into ref. This one can wait privately for a name.
     candidate_ref: str | None = None
     no_reference: NoReferenceState | None = None
-    was_nonsense: bool = False
+    nonsense_count: int = 0
     new_enquiry_offered: bool = False
     # A customer without a usable reference: what they've told us and what we're asking.
     enquiry: EnquiryState | None = None

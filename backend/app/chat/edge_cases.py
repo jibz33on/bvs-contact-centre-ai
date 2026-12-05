@@ -7,8 +7,8 @@
 | Wrong name or unknown reference | Omar with Aisha's reference, or BVS-99999 | Give both the same reply and offer an enquiry (identity.py) | test_unknown_reference_and_mismatch_get_the_same_reply |
 | Reference typo | BVS-1023 | Explain the format kindly and keep the name (even in the same message) and pending request | test_a_name_beside_a_mistyped_reference_is_kept |
 | Bare number | 10234 after the reference prompt | Read it as BVS-10234 (identity.py) | test_a_bare_five_digit_reference_counts_once_a_reference_is_expected |
-| Nonsense | asdf | Give an example once, then show starter chips without escalating | test_four_nonsense_replies_never_escalate_or_loop_on_the_name_prompt |
-| Unclear real words | I have no clue what you mean | Hand off after two consecutive misses | test_two_unclear_real_sentences_trigger_a_handoff_when_waiting_for_a_name |
+| Nonsense | asdf | Give an example, then starter chips, then close politely after 3 in a row; never a ticket | test_repeated_nonsense_never_escalates_and_closes_politely |
+| Unclear real words | I have no clue what you mean | Three easier tries (menu, examples, topics to tap), then a Low Front desk ticket | test_three_unclear_messages_get_three_easier_tries_before_a_person |
 | Insult alone | You are a fucking idiot! | Set a boundary without creating a ticket | test_a_pure_insult_gets_a_boundary_but_an_angry_complaint_is_handled |
 | Angry complaint | Fuck, my visa is late! | Apply the usual verified-case triage (triage.py) | test_a_pure_insult_gets_a_boundary_but_an_angry_complaint_is_handled |
 | Arabic | أريد أن أعرف حالة طلبي | Hand off to an Arabic-speaking agent (understanding.py, triage.py) | test_arabic_is_handed_to_an_arabic_speaking_agent |
@@ -62,7 +62,10 @@ NEW_ENQUIRY_ACCEPTANCES = HANDOFF_ACCEPTANCES | {
     "i want to talk to a person",
 }
 HANDOFF_DECLINES = frozenset({"no", "no thanks", "not now", "later"})
-MISSES_BEFORE_HANDOFF = 2
+# Three tries to understand, each easier than the last; the fourth miss goes to a person.
+MISSES_BEFORE_HANDOFF = 4
+# Nonsense never becomes a ticket; after this many in a row the chat closes politely.
+NONSENSE_BEFORE_CLOSING = 3
 NEW_ENQUIRY_LABEL = "New enquiry"
 NEW_ENQUIRY = re.compile(
     r"\b(?:new application|(?:apply for|start)\s+(?:(?:a|an|my|new)\s+){0,2}"
@@ -121,7 +124,7 @@ def interpret_reply(
 ) -> PolicyResult | tuple[Understanding, SessionMemory, EscalationReason | None]:
     if memory.new_enquiry_offered:
         memory = replace(
-            memory, new_enquiry_offered=False, misunderstood=0, was_nonsense=False
+            memory, new_enquiry_offered=False, misunderstood=0, nonsense_count=0
         )
         answer = short_reply(message, understanding)
         if answer in HANDOFF_DECLINES:
@@ -149,7 +152,8 @@ def track_misses(
     return replace(
         memory,
         misunderstood=memory.misunderstood + 1 if is_miss else 0,
-        was_nonsense=False,
+        # An unclear message does not wipe the nonsense count; only real progress does.
+        nonsense_count=memory.nonsense_count if is_miss else 0,
         # Small talk steers to help after one round, counted only while it continues.
         small_talk=memory.small_talk if understanding.intent == "small-talk" else 0,
     )
@@ -177,6 +181,22 @@ def retry_name(turn: Turn) -> PolicyResult:
 
 
 def retry_request(turn: Turn) -> PolicyResult:
+    """Each miss gets an easier way to explain: menu, then examples, then topics to tap."""
+    misses = turn.memory.misunderstood
+    if misses >= MISSES_BEFORE_HANDOFF - 1:
+        return turn.answer(
+            "not_understood",
+            templates.NOT_UNDERSTOOD_OPTIONS,
+            {"reason": "pick-a-topic"},
+            templates.TOPIC_CHIPS,
+        )
+    if misses == MISSES_BEFORE_HANDOFF - 2:
+        return turn.answer(
+            "not_understood",
+            templates.NOT_UNDERSTOOD_REPHRASE,
+            {"reason": "rephrase"},
+            (templates.STATUS, templates.RESCHEDULE, templates.PERSON),
+        )
     return turn.answer(
         "not_understood",
         templates.not_understood(),
@@ -192,21 +212,25 @@ def short_reply(message: str, understanding: Understanding) -> str:
 
 
 def _input_issue_reply(issue: InputIssue, memory: SessionMemory) -> PolicyResult:
-    # Noise and standalone insults do not advance the unclear-request handoff.
+    # Noise and standalone insults do not advance the unclear-request handoff,
+    # and noise does not reset it either (the AI may label gibberish either way).
     if issue == "abuse":
         turn = Turn(
             Understood(intent="unknown", label="No request identified"),
-            replace(memory, misunderstood=0, was_nonsense=False),
+            replace(memory, misunderstood=0, nonsense_count=0),
         )
         return turn.answer(
             "abuse_boundary", templates.ABUSE_BOUNDARY, {"prompt": "respectful request"}
         )
 
+    count = memory.nonsense_count + 1
     turn = Turn(
         Understood(intent="unknown", label="Not understood"),
-        replace(memory, misunderstood=0, was_nonsense=True),
+        replace(memory, nonsense_count=count),
     )
-    if memory.was_nonsense:
+    if count >= NONSENSE_BEFORE_CLOSING:
+        return turn.answer("nonsense", templates.CHAT_CLOSED, {"reason": "chat-closed"})
+    if count > 1:
         return turn.answer(
             "nonsense",
             templates.NONSENSE_FALLBACK,
@@ -247,7 +271,7 @@ def sensitive_number_reply(
             memory,
             new_enquiry_offered=False,
             misunderstood=0,
-            was_nonsense=False,
+            nonsense_count=0,
         ),
     )
     return turn.answer(
@@ -273,7 +297,7 @@ def malformed_reference_reply(message: str, memory: SessionMemory) -> PolicyResu
             candidate_ref=None,
             offered_slots=(),
             misunderstood=0,
-            was_nonsense=False,
+            nonsense_count=0,
             new_enquiry_offered=False,
         ),
     )
@@ -289,7 +313,7 @@ def malformed_reference_reply(message: str, memory: SessionMemory) -> PolicyResu
 def _offer_new_enquiry(message: str, memory: SessionMemory) -> PolicyResult:
     turn = Turn(
         Understood(intent="new-enquiry", label=NEW_ENQUIRY_LABEL),
-        replace(memory, new_enquiry_offered=True, misunderstood=0, was_nonsense=False),
+        replace(memory, new_enquiry_offered=True, misunderstood=0, nonsense_count=0),
     )
     faq = match_faq(message)
     facts = {"team": "Front desk"}
@@ -325,7 +349,7 @@ def _is_off_topic(message: str, understanding: Understanding) -> bool:
 def _off_topic_reply(memory: SessionMemory) -> PolicyResult:
     turn = Turn(
         Understood(intent="off-topic", label="Outside BVS services"),
-        replace(memory, misunderstood=0, was_nonsense=False),
+        replace(memory, misunderstood=0, nonsense_count=0),
     )
     return turn.answer(
         "off_topic",

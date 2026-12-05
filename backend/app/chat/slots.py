@@ -71,7 +71,7 @@ def _book(
             misunderstood=0,
             offered_slots=(),
             pending=None,
-            was_nonsense=False,
+            nonsense_count=0,
             new_enquiry_offered=False,
             booked_slot=slot,
             slot_change=None,

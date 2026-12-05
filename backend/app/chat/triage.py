@@ -108,8 +108,8 @@ GENERAL_TRIAGE = MappingProxyType(
             "General",
             "Low",
             "Front desk",
-            "Not understood twice → Front desk, Low",
-            "The assistant could not understand the request after two tries.",
+            "Not understood after 3 tries → Front desk, Low",
+            "The assistant could not understand the customer after 3 tries; read the chat to see what they need.",
             "Read the chat and reply",
         ),
     }

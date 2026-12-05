@@ -230,7 +230,7 @@ def clarify(turn: Turn, subject: str) -> PolicyResult:
     turn = replace(
         turn,
         understood=Understood(intent="unknown", label="Needs a little more detail"),
-        memory=replace(turn.memory, misunderstood=0, was_nonsense=False),
+        memory=replace(turn.memory, misunderstood=0, nonsense_count=0),
     )
     return turn.answer(
         "clarify",

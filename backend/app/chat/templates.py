@@ -28,6 +28,8 @@ INVALID_DETAILS = (
 NONSENSE_FALLBACK = (
     "I'm not able to help with that. When you're ready, just tell me what you need."
 )
+# After repeated nonsense the chat stops offering options and closes politely; no ticket.
+CHAT_CLOSED = "Thanks for your time. If you need help with an application, just send a message any time."
 NONSENSE_NAME_RETRY = f"{RETRY_NAME} For example, Aisha Khan."
 NONSENSE_REQUEST_RETRY = "Could you tell me what you need? For example, I want to check my application status."
 ABUSE_BOUNDARY = (
@@ -63,6 +65,14 @@ TOO_LONG = Chip(
     label="This is taking too long", say="This is taking too long, it has been 2 weeks!"
 )
 SAMPLE_CHIPS = (AISHA, STATUS, RESCHEDULE, FEES)
+# The final, simplest try: plain topics the customer can tap instead of explaining.
+TOPIC_CHIPS = (
+    Chip(label="Visa status", say="I want to check my visa status"),
+    Chip(label="Documents", say="Which documents are missing?"),
+    Chip(label="Appointment", say="I need to change my appointment"),
+    Chip(label="Complaint or refund", say="I want to make a complaint"),
+    PERSON,
+)
 
 
 def greeting() -> str:
@@ -159,7 +169,19 @@ def faq(entry: FaqEntry | None) -> str:
 
 
 def not_understood() -> str:
+    """First try: say so and show what the assistant can do."""
     return f"Sorry, I didn't quite get that. {MENU}"
+
+
+# Second try: help the customer say it another way.
+NOT_UNDERSTOOD_REPHRASE = (
+    "Sorry, I'm still not sure I understood. Could you say it in a few words? "
+    'For example: "Where is my visa?", "I need to change my appointment" or "I want a refund".'
+)
+# Third and final try: as simple as possible, with topics to tap (TOPIC_CHIPS).
+NOT_UNDERSTOOD_OPTIONS = (
+    "I'm trying to understand, but I can't quite get it. Which of these is it about?"
+)
 
 
 def already_escalated(escalation: Escalation) -> str:
@@ -221,7 +243,7 @@ def escalation(
             )
         case "not-understood":
             return (
-                f"Sorry, I'm still not sure what you need. I've passed this chat to {handed_to}, "
+                f"Sorry, I still couldn't understand. I've passed this chat to {handed_to}, "
                 f"so a person can help. They will reply here {when}."
             )
         case "case-lookup":

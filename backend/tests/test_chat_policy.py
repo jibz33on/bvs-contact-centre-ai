@@ -10,6 +10,8 @@ from app.cases.applications import (
     Application,
     InMemoryApplicationRepository,
 )
+from app.chat import templates
+from app.chat.nova_reply import is_fixed
 from app.chat.policy import FREE_SLOTS, PolicyResult, decide
 from app.chat.schemas import (
     AppointmentBookedAction,
@@ -223,7 +225,12 @@ def test_complaint_resumes_after_verification() -> None:
     ("messages", "reason", "priority", "team"),
     [
         (("I want to talk to a person",), "human", "Medium", "Front desk"),
-        (("purple elephant", "banana keyboard"), "not-understood", "Low", "Front desk"),
+        (
+            ("purple elephant", "banana keyboard", "orange table", "green window"),
+            "not-understood",
+            "Low",
+            "Front desk",
+        ),
         (("أريد أن أعرف حالة طلبي",), "unsupported-language", "Medium", "Front desk"),
         (
             ("I fly on Saturday, any news on BVS-10311?",),
@@ -360,15 +367,30 @@ def test_greeting_during_a_lookup_keeps_the_pending_request() -> None:
     assert verified.outcome == "status_answer" and verified.memory.ref == "BVS-10102"
 
 
-def test_nonsense_cannot_supply_the_second_unclear_miss() -> None:
-    _, first_miss, nonsense, next_miss, handoff = conversation(
-        "Status of BVS-10102", "no idea", "qwerty", "not sure", "I don't know"
+def test_nonsense_neither_adds_to_nor_resets_the_unclear_count() -> None:
+    _, first_miss, nonsense, next_miss, _, handoff = conversation(
+        "Status of BVS-10102",
+        "no idea",
+        "qwerty",
+        "not sure",
+        "I don't know",
+        "it is hard to say",
     )
 
-    assert first_miss.memory.misunderstood == next_miss.memory.misunderstood == 1
-    assert not nonsense.actions and nonsense.memory.misunderstood == 0
+    assert first_miss.memory.misunderstood == nonsense.memory.misunderstood == 1
+    assert next_miss.memory.misunderstood == 2
+    assert not nonsense.actions
     (action,) = handoff.actions
     assert isinstance(action, EscalateAction) and action.reason == "not-understood"
+
+
+def test_mixed_nonsense_and_unclear_messages_still_close_politely() -> None:
+    *_, closed = conversation(
+        "asdf", "purple elephant", "qwerty", "banana keyboard", "zxcvb"
+    )
+
+    assert closed.reply == templates.CHAT_CLOSED
+    assert not closed.actions
 
 
 def test_repeated_abuse_without_a_request_stays_at_the_boundary() -> None:
@@ -446,3 +468,52 @@ def test_a_complaint_goes_to_the_visa_team_for_visas_and_the_front_desk_otherwis
     application = next(app for app in APPLICATIONS if app.ref == ref)
 
     assert triage("complaint", "this is taking too long", application).team == team
+
+
+def test_three_unclear_messages_get_three_easier_tries_before_a_person() -> None:
+    first, second, third, handoff = conversation(
+        "purple elephant", "banana keyboard", "orange table", "green window"
+    )
+
+    assert first.reply.startswith("Sorry, I didn't quite get that.")
+    assert 'For example: "Where is my visa?"' in second.reply
+    assert third.reply.startswith("I'm trying to understand, but I can't quite get it.")
+    assert [chip.label for chip in third.chips] == [
+        "Visa status",
+        "Documents",
+        "Appointment",
+        "Complaint or refund",
+        "Talk to a person",
+    ]
+    assert not first.actions and not second.actions and not third.actions
+    (action,) = handoff.actions
+    assert isinstance(action, EscalateAction)
+    assert (action.reason, action.team, action.priority) == (
+        "not-understood",
+        "Front desk",
+        "Low",
+    )
+    assert action.rule == "Not understood after 3 tries → Front desk, Low"
+    assert "could not understand" in action.why
+
+
+def test_a_topic_chip_after_the_third_try_gets_help_without_a_ticket() -> None:
+    *_, third, picked = conversation(
+        "purple elephant",
+        "banana keyboard",
+        "orange table",
+        "I want to make a complaint",
+    )
+
+    assert third.chips[3].say == "I want to make a complaint"
+    assert picked.memory.misunderstood == 0
+    assert all(action.type != "escalate" for action in picked.actions)
+
+
+def test_the_last_tries_and_the_goodbye_are_sent_word_for_word() -> None:
+    *_, rephrase, options = conversation(
+        "purple elephant", "banana keyboard", "orange table"
+    )
+    *_, closed = conversation("asdf", "qwerty", "zxcvb")
+
+    assert all(is_fixed(result) for result in (rephrase, options, closed))

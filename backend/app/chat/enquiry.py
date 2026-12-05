@@ -323,7 +323,7 @@ def _first_name(name: str | None) -> str | None:
 def _turn(memory: SessionMemory, state: EnquiryState) -> Turn:
     return Turn(
         Understood(intent="details", label=ENQUIRY_LABEL),
-        replace(memory, enquiry=state, misunderstood=0, was_nonsense=False),
+        replace(memory, enquiry=state, misunderstood=0, nonsense_count=0),
     )
 
 

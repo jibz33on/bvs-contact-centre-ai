@@ -22,7 +22,11 @@ REPLY_TEMPERATURE = 0.5
 # Footers that must reach the customer word for word (FAQ source line).
 FIXED_FOOTER = "\n\nSource: "
 # Replies Nova must never reword: the bilingual language handoff stays exact.
-FIXED_REASONS = frozenset({"unsupported-language"})
+# The last tries to understand and the polite goodbye are sent as written: the topic
+# buttons must match the question, and live Nova turned the goodbye into another question.
+FIXED_REASONS = frozenset(
+    {"unsupported-language", "rephrase", "pick-a-topic", "chat-closed"}
+)
 # When Nova had to add its own claims, the FAQ probably doesn't answer the question.
 NOT_SURE = (
     "If that doesn't quite answer your question, our team can help with the rest."
