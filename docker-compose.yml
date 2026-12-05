@@ -36,7 +36,9 @@ services:
       - ./workflows:/workflows:ro
     networks:
       - acknowledgements
-    # No published port. The SSH tunnel targets the container's private IP.
+    # The private editor is reachable through SSH forwarding to server loopback.
+    ports:
+      - "127.0.0.1:5679:5678"
     mem_limit: 768m
     memswap_limit: 768m
     healthcheck:

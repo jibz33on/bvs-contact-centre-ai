@@ -36,10 +36,15 @@ def compose_model() -> dict[str, Any]:
     return json.loads(result.stdout)
 
 
-def test_n8n_has_no_published_port_and_only_backend_shares_its_network() -> None:
+def test_n8n_publishes_only_loopback_and_only_backend_shares_its_network() -> None:
     services = compose_model()["services"]
     n8n = services["n8n"]
-    assert not n8n.get("ports")
+    assert len(n8n["ports"]) == 1
+    port = n8n["ports"][0]
+    assert port["host_ip"] == "127.0.0.1"
+    assert int(port["published"]) == 5679
+    assert port["target"] == 5678
+    assert port["protocol"] == "tcp"
     private = set(n8n["networks"])
     assert private & set(services["backend"]["networks"])
     assert not private & set(services["web"]["networks"])

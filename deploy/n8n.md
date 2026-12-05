@@ -1,6 +1,6 @@
 # Private acknowledgement email deployment
 
-This adds n8n 3.4.4 beside the backend on the existing Lightsail server. The backend reaches `http://n8n:5678` through the `acknowledgements` Docker bridge. The web container has no connection to that bridge. n8n has no published host port or Caddy route. The bridge permits outbound Gmail SMTP.
+This adds n8n 3.4.4 beside the backend on the existing Lightsail server. The backend reaches `http://n8n:5678` through the `acknowledgements` Docker bridge. The web container has no connection to that bridge. n8n publishes its editor on server loopback at `127.0.0.1:5679`, with no Caddy route. The bridge permits outbound Gmail SMTP.
 
 The instance has 2 GB RAM. The read-only check on 5 December 2026 reported 1,905 MiB usable RAM, 1,244 MiB available, backend usage of 103 MiB and web usage of 12 MiB. n8n has a 768 MiB container ceiling, including a 512 MiB Node heap ceiling. The pinned image reached readiness locally at about 562 MiB under these limits. The limits are not a prediction of live usage. Swap is excluded from the n8n allowance. Recheck `free -m` before starting it. If the available memory cannot accommodate n8n and the existing workload, stop and report the measurements.
 
@@ -59,14 +59,13 @@ n8n should show `healthy`. If it restarts or exceeds the available memory budget
 
 ## 3. Open the editor through an SSH tunnel
 
-Run these commands in a laptop terminal. They obtain the container's current private IP without reading env files or credentials, then open the tunnel.
+Run this fixed command in a laptop terminal to forward to the server’s loopback-only editor port.
 
 ```sh
-N8N_IP=$(ssh -p 2222 -i ~/.ssh/bvs-demo-lightsail.pem ubuntu@3.216.245.216 'cd /home/ubuntu/bvs-contact-centre-ai && docker inspect --format "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}" "$(docker compose ps -q n8n)"')
-ssh -p 2222 -i ~/.ssh/bvs-demo-lightsail.pem -N -o ExitOnForwardFailure=yes -L "127.0.0.1:5679:${N8N_IP}:5678" ubuntu@3.216.245.216
+ssh -p 2222 -i ~/.ssh/bvs-demo-lightsail.pem -N -L 127.0.0.1:5679:127.0.0.1:5679 ubuntu@3.216.245.216
 ```
 
-Keep that terminal open and visit `http://localhost:5679`. Run the IP lookup again after recreating the container. Complete the n8n owner-account setup privately.
+Keep that terminal open and visit `http://localhost:5679`. Complete the n8n owner-account setup privately.
 
 ## 4. Import and configure the workflow
 
