@@ -157,3 +157,60 @@ describe('overdue escalation', () => {
     expect(ticket(skipped, '1040')).toEqual(ticket(replied, '1040'))
   })
 })
+
+it('reloads shared tickets after reset while retaining the sample catalogue', () => {
+  const initial = createInitialState()
+  const shared = { ...initial.tickets[0], id: '9001', persistent: true, revision: '2026-12-05T10:00:00+00:00' }
+  const loaded = caseReducer(initial, { type: 'sharedTicketsLoaded', tickets: [shared] })
+  const reset = caseReducer(loaded, { type: 'reset' })
+  const reloaded = caseReducer(reset, { type: 'sharedTicketsLoaded', tickets: [shared] })
+  expect(reloaded.tickets.map(ticket => ticket.id)).toContain('9001')
+  expect(reloaded.tickets).toHaveLength(initial.tickets.length + 1)
+})
+
+it('keeps simulated deadlines locally while accepting new shared history', () => {
+  const initial = createInitialState()
+  const now = new Date()
+  const shared = {
+    ...initial.tickets[0], id: '9001', persistent: true,
+    revision: '2026-12-05T10:00:00+00:00',
+    status: 'Open' as const, priority: 'Medium' as const,
+    dueAt: new Date(now.getTime() + 3600_000).toISOString(),
+  }
+  const loaded = caseReducer(initial, { type: 'sharedTicketsLoaded', tickets: [shared] })
+  const simulated = caseReducer(loaded, { type: 'timeSkipped', hours: 3, now: now.toISOString() })
+  const changed = simulated.tickets.find(ticket => ticket.id === '9001')!
+  const update = { ...shared, revision: '2026-12-05T10:01:00+00:00', timeline: [{ text: 'Acknowledgement email sent to j•••@gmail.com', at: '10:01' }] }
+  const refreshed = caseReducer(simulated, { type: 'sharedTicketsLoaded', tickets: [update] })
+  expect(refreshed.tickets.find(ticket => ticket.id === '9001')).toMatchObject({ dueAt: changed.dueAt, priority: changed.priority })
+  expect(refreshed.tickets.find(ticket => ticket.id === '9001')!.timeline).toContainEqual(update.timeline[0])
+  const stale = caseReducer(refreshed, { type: 'sharedTicketsLoaded', tickets: [shared] })
+  expect(stale.tickets.find(ticket => ticket.id === '9001')!.revision).toBe(update.revision)
+})
+
+it('accepts a real higher priority over a browser simulation and rejects stale staff responses', () => {
+  const initial = createInitialState()
+  const shared = { ...initial.tickets[0], id: '9001', persistent: true,
+    revision: '2026-12-05T10:00:00+00:00', status: 'Open' as const, priority: 'Low' as const,
+    dueAt: new Date(Date.now() + 3600_000).toISOString(), conversation: [],
+  }
+  const loaded = caseReducer(initial, { type: 'sharedTicketsLoaded', tickets: [shared] })
+  const simulated = caseReducer(loaded, { type: 'timeSkipped', hours: 3, now: new Date().toISOString() })
+  const newer = { ...shared, team: 'Finance' as const, priority: 'High' as const, revision: '2026-12-05T10:02:00+00:00' }
+  const fresh = caseReducer(simulated, { type: 'sharedTicketsLoaded', tickets: [newer] })
+  const stale = { ...shared, status: 'Resolved' as const, revision: '2026-12-05T10:01:00+00:00' }
+  const after = caseReducer(fresh, { type: 'sharedTicketsLoaded', tickets: [stale] })
+  expect(after.tickets.find(ticket => ticket.id === '9001')).toMatchObject({ team: 'Finance', priority: 'High', status: 'Open' })
+})
+
+it('delivers a persisted staff reply to the current chat once', () => {
+  const initial = createInitialState()
+  const shared = { ...initial.tickets[0], id: '9001', persistent: true, conversation: [], revision: '2026-12-05T10:00:00+00:00' }
+  const loaded = caseReducer(initial, { type: 'sharedTicketsLoaded', tickets: [shared] })
+  const current = { ...loaded, chat: { ...loaded.chat, memory: { misunderstood: 0, ticketId: '9001' } } }
+  const replied = { ...shared, revision: '2026-12-05T10:01:00+00:00', conversation: [{ from: 'agent' as const, text: 'We are reviewing this.' }] }
+  const first = caseReducer(current, { type: 'sharedTicketsLoaded', tickets: [replied] })
+  const again = caseReducer(first, { type: 'sharedTicketsLoaded', tickets: [replied] })
+  expect(again.chat.messages.filter(message => message.from === 'agent')).toHaveLength(1)
+  expect(again.chat.unreadReplies).toBe(1)
+})

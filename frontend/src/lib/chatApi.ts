@@ -24,6 +24,9 @@ export type EscalationReason =
 export type BackendAction =
   | {
       type: 'escalate'
+      ticketNumber?: string | null
+      createdAt?: string | null
+      dueAt?: string | null
       reason: EscalationReason
       category: string
       priority: Priority

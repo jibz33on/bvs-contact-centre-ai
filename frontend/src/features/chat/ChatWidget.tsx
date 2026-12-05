@@ -73,6 +73,7 @@ export function ChatWidget({ onClose }: { onClose: () => void }) {
           ×
         </button>
       </header>
+      <p className="small muted">This is a demo. Please don't enter real personal information.</p>
       <CaseStrip memory={chat.memory} ticket={ticket} />
       <MessageList messages={chat.messages} sendingText={sendingText} />
       {chips.length > 0 && (

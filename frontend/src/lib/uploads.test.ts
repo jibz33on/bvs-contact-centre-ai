@@ -5,9 +5,9 @@ import type { CaseAction, ChatMemory, Ticket } from '../store/types'
 import { receiveUploads } from './uploads'
 
 const TODAY = new Date('2026-12-03')
-const AISHA: ChatMemory = { name: 'Aisha Khan', ref: 'BVS-10234', misunderstood: 0, ticketId: '1042' }
+const AISHA: ChatMemory = { name: 'Aisha Khan', ref: 'BVS-10234', misunderstood: 0, ticketId: 'demo-1042' }
 const AISHA_NO_TICKET: ChatMemory = { name: 'Aisha Khan', ref: 'BVS-10234', misunderstood: 0 }
-const TICKET_1042: Ticket = { ...SEED_TICKETS[0], id: '1042', customer: 'Aisha Khan', ref: 'BVS-10234', team: 'Visa team', status: 'Open' }
+const TICKET_1042: Ticket = { ...SEED_TICKETS[0], id: 'demo-1042', customer: 'Aisha Khan', ref: 'BVS-10234', team: 'Visa team', status: 'Open' }
 
 function upload(ids: string[], memory: ChatMemory = AISHA) {
   let n = 0
@@ -33,7 +33,7 @@ describe('receiveUploads', () => {
       sampleId: 'aisha-passport',
       customer: 'Aisha Khan',
       ref: 'BVS-10234',
-      ticketId: '1042',
+      ticketId: 'demo-1042',
       source: 'Chat',
     })
   })
@@ -48,10 +48,10 @@ describe('receiveUploads', () => {
     })
   })
 
-  it('moves ticket #1042 on to "check the passport, then reply" with a new draft', () => {
+  it('moves ticket #demo-1042 on to "check the passport, then reply" with a new draft', () => {
     const [update] = ofType(upload(['aisha-passport']).actions, 'ticketUpdated')
 
-    expect(update.id).toBe('1042')
+    expect(update.id).toBe('demo-1042')
     expect(update.changes.nextAction).toBe('Check the passport, then reply')
     expect(update.changes.replyBody?.join(' ')).toMatch(/passed our checks/)
     expect(update.changes.timeline?.at(-1)).toEqual({ text: 'Passport received in chat · checks passed', at: '10:20' })
@@ -63,7 +63,7 @@ describe('receiveUploads', () => {
     expect(reply).toContain('**Passport** · Checks passed')
     expect(reply).toContain('✓ MRZ check digits valid')
     expect(reply).toMatch(/back in review/)
-    expect(reply).toContain('#1042')
+    expect(reply).toContain('#demo-1042')
   })
 
   it('refuses an expired passport and keeps the blocker', () => {
@@ -96,11 +96,11 @@ describe('receiveUploads', () => {
     const result = upload(['aisha-old-passport'], AISHA_NO_TICKET)
 
     const [created] = ofType(result.actions, 'ticketCreated')
-    expect(created.ticket).toMatchObject({ id: '1043', team: 'Front desk', priority: 'Medium', ref: 'BVS-10234' })
+    expect(created.ticket).toMatchObject({ id: 'demo-1043', team: 'Front desk', priority: 'Medium', ref: 'BVS-10234' })
     expect(created.ticket.rule).toBe('Document check failed → Front desk, Medium')
-    expect(result.memory.ticketId).toBe('1043')
-    expect(ofType(result.actions, 'documentsReceived')[0].documents[0].ticketId).toBe('1043')
-    expect(result.reply).toMatch(/ticket \*\*#1043\*\*/)
+    expect(result.memory.ticketId).toBe('demo-1043')
+    expect(ofType(result.actions, 'documentsReceived')[0].documents[0].ticketId).toBe('demo-1043')
+    expect(result.reply).toMatch(/ticket \*\*#demo-1043\*\*/)
   })
 
   it('adds a failed check to the existing ticket instead of opening another', () => {
@@ -108,9 +108,9 @@ describe('receiveUploads', () => {
 
     expect(ofType(result.actions, 'ticketCreated')).toEqual([])
     const [update] = ofType(result.actions, 'ticketUpdated')
-    expect(update.id).toBe('1042')
+    expect(update.id).toBe('demo-1042')
     expect(update.changes.timeline?.at(-1)?.text).toMatch(/^Document check failed: Passport/)
-    expect(result.memory.ticketId).toBe('1042')
+    expect(result.memory.ticketId).toBe('demo-1042')
   })
 
   it('never links the customer to the staff console', () => {

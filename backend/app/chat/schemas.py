@@ -91,6 +91,9 @@ class EscalateAction(CamelModel):
     rule: str
     why: str
     next_action: str
+    ticket_number: str | None = None
+    created_at: str | None = None
+    due_at: str | None = None
     # Only for an enquiry without a reference: how the Front desk can reach the customer.
     contact_email: str | None = None
 

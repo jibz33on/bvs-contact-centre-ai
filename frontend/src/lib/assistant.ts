@@ -214,7 +214,7 @@ function escalationReply(reason: TriageReason, ticket: Ticket, memory: ChatMemor
   switch (reason) {
     case 'complaint':
       if (app?.blocker && app.daysOpen) {
-        return `I'm sorry for the delay${first}. Your ${app.service.toLowerCase()} is **${app.status}**, but it has been on hold for ${app.daysOpen} days because we're missing your **${app.blocker}**.\n\nI've passed this to ${handedTo} (${ticket.priority.toLowerCase()} priority). A person will reply ${when}, and I've emailed you a confirmation. You can send the ${app.blocker} here now.`
+        return `I'm sorry for the delay${first}. Your ${app.service.toLowerCase()} is **${app.status}**, but it has been on hold for ${app.daysOpen} days because we're missing your **${app.blocker}**.\n\nI've passed this to ${handedTo} (${ticket.priority.toLowerCase()} priority). A person will reply ${when}. You can send the ${app.blocker} here now.`
       }
       return `I'm sorry about this${first}. I've passed your complaint to ${handedTo}. A person will reply ${when}.`
     case 'urgent-travel':

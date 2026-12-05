@@ -4,12 +4,15 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from app.config import get_settings
 from app.observability.logs import setup_logging
 from app.observability.middleware import observe_requests
-from app.routes import chat, health, ready
+from app.routes import chat, health, ready, tickets
 
 API_PREFIX = "/api"
 
@@ -29,10 +32,20 @@ def create_app() -> FastAPI:
             cloudwatch.close()  # send any queued log lines before exit
 
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError):
+        if request.url.path.startswith(f"{API_PREFIX}/tickets"):
+            return JSONResponse(
+                status_code=422, content={"detail": "Invalid ticket request"}
+            )
+        return await request_validation_exception_handler(request, exc)
+
     app.middleware("http")(observe_requests)
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(ready.router, prefix=API_PREFIX)
     app.include_router(chat.router, prefix=API_PREFIX)
+    app.include_router(tickets.router, prefix=API_PREFIX)
     return app
 
 

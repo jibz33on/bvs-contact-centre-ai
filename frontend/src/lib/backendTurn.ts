@@ -41,6 +41,7 @@ function nextMemory(memory: ChatMemory, response: ChatReply): ChatMemory {
 function ticketFrom(escalation: Escalation, ctx: BackendTurnContext, memory: ChatMemory) {
   return createChatTicket({
     reason: escalation.reason,
+    ticketNumber: escalation.ticketNumber ?? undefined,
     triage: {
       category: escalation.category,
       priority: escalation.priority,
@@ -56,7 +57,8 @@ function ticketFrom(escalation: Escalation, ctx: BackendTurnContext, memory: Cha
     tickets: ctx.tickets,
     now: ctx.now,
     newId: ctx.newId,
-    contactEmail: escalation.contactEmail ?? undefined,
+    contactEmail: escalation.contactEmail ? maskEmail(escalation.contactEmail) : undefined,
+    createdAt: escalation.createdAt ? new Date(escalation.createdAt) : undefined,
   })
 }
 
@@ -66,8 +68,8 @@ function contactEmailUpdate(ticket: Ticket, email: string, now: string): CaseAct
     type: 'ticketUpdated',
     id: ticket.id,
     changes: {
-      contactEmail: email,
-      timeline: [...ticket.timeline, { text: `Acknowledgement email sent to ${maskEmail(email)}`, at: now }],
+      contactEmail: maskEmail(email),
+      timeline: [...ticket.timeline, { text: "Contact email provided", at: now }],
     },
   }
 }
@@ -81,7 +83,10 @@ export function backendTurn(ctx: BackendTurnContext): Turn {
 
   for (const action of response.actions) {
     if (action.type === 'escalate') {
+      if (!action.ticketNumber) continue
       const created = ticketFrom(action, ctx, memory)
+      created.ticket.persistent = true
+      if (action.dueAt !== undefined) created.ticket.dueAt = action.dueAt
       actions.push(...created.actions)
       memory = { ...memory, ticketId: created.ticket.id }
     } else if (action.type === 'contactEmail') {

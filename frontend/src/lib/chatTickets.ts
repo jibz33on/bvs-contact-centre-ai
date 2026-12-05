@@ -21,8 +21,8 @@ const REPLY_HOURS: Record<Priority, number> = { High: 2, Medium: 4, Low: 8 }
 export const replyWithin = (priority: Priority) => `within ${REPLY_HOURS[priority]} hours`
 
 export function nextTicketId(tickets: readonly Ticket[]): string {
-  const highest = Math.max(0, ...tickets.map((t) => Number(t.id)).filter(Number.isFinite))
-  return String(highest + 1)
+  const highest = Math.max(0, ...tickets.filter(t => !t.persistent).map((t) => Number(t.id.replace(/^demo-/, ''))).filter(Number.isFinite))
+  return `demo-${highest + 1}`
 }
 
 function replyBody(reason: TicketReason, result: TriageResult, app?: Application): string[] {
@@ -56,6 +56,7 @@ function replyBody(reason: TicketReason, result: TriageResult, app?: Application
 
 export interface ChatTicketInput {
   reason: TicketReason
+  ticketNumber?: string
   /** A decision already made by the backend; otherwise the browser triages the case. */
   triage?: TriageResult
   text: string
@@ -81,29 +82,26 @@ export function maskEmail(email: string): string {
 }
 
 /**
- * The one place the customer is told their case was received. The email is mocked:
- * only the timeline records it. A real sender (e.g. an n8n webhook) plugs in here later.
+ * The chat acknowledgement is local. Email delivery history comes from the backend.
  * Returns the ticket timeline line and the activity log line (which never holds the address).
  */
-function acknowledgement(channel: Channel, app?: Application, contactEmail?: string): { timeline: string; event: string } {
+function acknowledgement(channel: Channel, app?: Application): { timeline: string; event: string } {
   if (channel === 'Phone') {
     const text = app ? `SMS acknowledgement sent to ${app.phone}` : 'Acknowledgement given on the call'
     return { timeline: text, event: text }
   }
-  const email = contactEmail ?? app?.email
-  if (!email) return { timeline: 'Acknowledgement shown in the chat', event: 'Acknowledgement shown in the chat' }
-  return { timeline: `Acknowledgement email sent to ${maskEmail(email)}`, event: 'Acknowledgement email sent' }
+  return { timeline: 'Acknowledgement shown in the chat', event: 'Acknowledgement shown in the chat' }
 }
 
 export function createChatTicket(input: ChatTicketInput): { ticket: Ticket; actions: CaseAction[] } {
   const { reason, application: app, now } = input
   const triageReason = reason === 'new-enquiry' || reason === 'case-lookup' ? 'human' : reason
   const result = input.triage ?? triage({ reason: triageReason, text: input.text, application: app })
-  const id = nextTicketId(input.tickets)
+  const id = input.ticketNumber ?? nextTicketId(input.tickets)
   const link = `/staff/tickets/${id}`
   const sure = input.confidence === null ? '' : ` · ${Math.round(input.confidence * 100)}%`
   const channel = input.channel ?? 'Chat'
-  const ack = acknowledgement(channel, app, input.contactEmail)
+  const ack = acknowledgement(channel, app)
   const steps = [
     `Ticket #${id} created from ${channel === 'Phone' ? 'a phone call' : 'chat'}`,
     `AI classified: ${result.category.toLowerCase()}${sure}`,

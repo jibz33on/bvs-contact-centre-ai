@@ -19,14 +19,19 @@ from app.chat.schemas import (
     ContactEmailAction,
     EscalateAction,
     MemoryOut,
-    Priority,
     ReplyMeta,
-    Team,
 )
 from app.chat.session_store import ChatSession, ChatTurn, SessionStore
 from app.chat.triage import REPLY_HOURS
 from app.chat.understanding import understand, understand_with_rules
 from app.integrations.acknowledgement import Acknowledgement, AcknowledgementSender
+from app.tickets.repository import (
+    InMemoryTicketRepository,
+    Ticket,
+    TicketDraft,
+    TicketRepository,
+    masked,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +61,9 @@ class ChatService:
         nova: NovaUnderstander | None = None,
         responder: NovaResponder | None = None,
         acknowledgement: AcknowledgementSender | None = None,
+        tickets: TicketRepository | None = None,
     ) -> None:
+        self._tickets = tickets if tickets is not None else InMemoryTicketRepository()
         self._acknowledgement = acknowledgement
         self._store = store
         self._nova = nova
@@ -96,8 +103,9 @@ class ChatService:
             result = self._redacted_reply(session, message)
         else:
             result = self._reply(session, message)
+        result, ticket = self._persist_ticket(session, result, message)
         response = _response(session.id, result, is_new)
-        self._save_turn(session, message, message_id, response, result)
+        self._save_turn(session, message, message_id, response, result, ticket)
         logger.info(
             "chat turn",
             extra={
@@ -120,6 +128,7 @@ class ChatService:
         message_id: str,
         response: ChatResponse,
         result: PolicyResult,
+        ticket: Ticket | None,
     ) -> None:
 
         # An email reaches the enquiry action only; history (sent to Nova) keeps a marker.
@@ -128,11 +137,6 @@ class ChatService:
             ChatTurn("customer", edge_cases.EMAIL.sub(EMAIL_MARKER, message)),
             ChatTurn("assistant", response.reply),
         )
-        try:
-            acknowledgement = self._prepare_acknowledgement(session, result)
-        except Exception:  # noqa: BLE001 - acknowledgement lookup must not break chat
-            logger.warning("acknowledgement delivery failed reason=prepare")
-            acknowledgement = (session.acknowledgement_ticket, None)
         self._store.save(
             replace(
                 session,
@@ -140,42 +144,110 @@ class ChatService:
                 memory=result.memory,
                 last_message_id=message_id,
                 last_response=response,
-                acknowledgement_ticket=acknowledgement[0],
-                acknowledgement_attempted=session.acknowledgement_attempted
-                or acknowledgement[1] is not None,
+                ticket_number=ticket.number if ticket else session.ticket_number,
+                acknowledgement_submitted=session.acknowledgement_submitted
+                or bool(ticket and ticket.ack_requested),
             )
         )
 
-        if acknowledgement[1] is not None and self._acknowledgement is not None:
+        if (
+            ticket is not None
+            and ticket.ack_requested
+            and self._acknowledgement is not None
+        ):
+            name = (
+                "there"
+                if ticket.customer == "Website visitor"
+                else ticket.customer or "there"
+            )
+            email = ticket.contact_email
+            if email is None:
+                return
+            message = Acknowledgement(
+                email=email,
+                first_name=name.split()[0],
+                topic=ticket.category,
+                team=ticket.team,
+                reply_time=f"{REPLY_HOURS[ticket.priority]} hours",
+                ticket_number=ticket.number,
+            )
             try:
-                self._acknowledgement.submit(acknowledgement[1])
-            except Exception:  # noqa: BLE001 - side effects cannot break a saved reply
+                self._acknowledgement.submit(message)
+            except Exception:  # noqa: BLE001 - delivery cannot break a committed reply
                 logger.warning("acknowledgement delivery failed reason=sender")
 
-    def _prepare_acknowledgement(
-        self, session: ChatSession, result: PolicyResult
-    ) -> tuple[tuple[str, Team, Priority] | None, Acknowledgement | None]:
-        ticket = session.acknowledgement_ticket
-        if self._acknowledgement is None or session.acknowledgement_attempted:
-            return ticket, None
-        email = None
-        for action in result.actions:
-            if isinstance(action, EscalateAction):
-                ticket = ticket or (action.category, action.team, action.priority)
-                email = result.acknowledgement_email or action.contact_email
-            elif isinstance(action, ContactEmailAction):
-                email = action.email
-        if ticket is None or email is None or not edge_cases.EMAIL.fullmatch(email):
-            return ticket, None
-        category, team, priority = ticket
-        name = result.memory.name or result.memory.introduced_as or "there"
-        return ticket, Acknowledgement(
-            email=email,
-            first_name=name.split()[0],
-            topic=category,
-            team=team,
-            reply_time=f"{REPLY_HOURS[priority]} hours",
-        )
+    def _persist_ticket(
+        self, session: ChatSession, result: PolicyResult, message: str
+    ) -> tuple[PolicyResult, Ticket | None]:
+        ticket = None
+        actions = list(result.actions)
+        try:
+            for index, action in enumerate(actions):
+                if isinstance(action, EscalateAction):
+                    email = result.acknowledgement_email or action.contact_email
+                    valid_email = bool(email and edge_cases.EMAIL.fullmatch(email))
+                    conversation = [
+                        {
+                            "from": "customer" if turn.role == "customer" else "ai",
+                            "text": masked(turn.text),
+                        }
+                        for turn in session.turns
+                    ]
+                    conversation.extend(
+                        [
+                            {"from": "customer", "text": masked(message)},
+                            {"from": "ai", "text": masked(result.reply)},
+                        ]
+                    )
+                    ticket = self._tickets.save(
+                        TicketDraft(
+                            session_id=session.id,
+                            action=action,
+                            customer=result.memory.name
+                            or result.memory.introduced_as
+                            or "Website visitor",
+                            application_ref=result.memory.ref,
+                            contact_email=email if valid_email else None,
+                            conversation=conversation,
+                            send_ack=self._acknowledgement is not None
+                            and valid_email
+                            and not session.acknowledgement_submitted,
+                        )
+                    )
+                    actions[index] = action.model_copy(
+                        update={
+                            "ticket_number": ticket.number,
+                            "created_at": ticket.created_at.isoformat(),
+                            "due_at": ticket.due_at.isoformat()
+                            if ticket.due_at
+                            else None,
+                        }
+                    )
+                elif isinstance(action, ContactEmailAction) and session.ticket_number:
+                    ticket = self._tickets.set_contact(
+                        session.ticket_number,
+                        action.email,
+                        send_ack=self._acknowledgement is not None
+                        and not session.acknowledgement_submitted,
+                    )
+        except Exception:  # noqa: BLE001 - no names, addresses or query parameters in logs
+            logger.warning("ticket persistence failed reason=unavailable")
+            memory = replace(
+                result.memory,
+                escalation=session.memory.escalation,
+                awaiting_contact_email=session.memory.awaiting_contact_email,
+                enquiry=session.memory.enquiry,
+                application_lookup=session.memory.application_lookup,
+                no_reference=session.memory.no_reference,
+            )
+            return replace(
+                result,
+                memory=memory,
+                actions=(),
+                footer="",
+                reply="I couldn't save your request just now. Please try again shortly. I can still help with general questions.",
+            ), None
+        return replace(result, actions=tuple(actions)), ticket
 
     def _redacted_reply(self, session: ChatSession, message: str) -> PolicyResult:
         # Keep the marker in history, but don't treat it as customer intent or a name.

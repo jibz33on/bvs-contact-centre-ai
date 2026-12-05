@@ -4,10 +4,12 @@ import { SEED_TICKETS, seedTickets } from '../data/tickets'
 import { CALL_SCRIPT } from '../lib/call'
 import { escalation } from '../lib/triage'
 import { clockTime } from '../lib/clock'
-import type { ActivityEvent, CaseAction, CaseState, ChatMessage, ChatState, Ticket } from './types'
+import type { ActivityEvent, CaseAction, CaseState, ChatMessage, ChatState, Priority, Ticket } from './types'
 
 /** Bump when CaseState changes shape, so old saved data is ignored. */
 export const STATE_VERSION = 6
+
+const PRIORITY_RANK: Record<Priority, number> = { Low: 1, Medium: 2, High: 3 }
 
 const EMPTY_CHAT: ChatState = { messages: [], chips: [], memory: { misunderstood: 0 }, unreadReplies: 0 }
 
@@ -91,7 +93,7 @@ function checkOverdue(state: CaseState, now: Date): CaseState {
   }))
   return {
     ...state,
-    tickets: results.map(({ ticket, result }) => (result ? { ...ticket, ...result.changes } : ticket)),
+    tickets: results.map(({ ticket, result }) => (result ? { ...ticket, ...result.changes, simulated: true } : ticket)),
     events: [...events, ...state.events],
   }
 }
@@ -99,7 +101,7 @@ function checkOverdue(state: CaseState, now: Date): CaseState {
 /** Demo only: moves every open deadline back by `hours`, as if that much time had passed. */
 function skipTime(state: CaseState, hours: number, now: Date): CaseState {
   const shift = (dueAt: string) => new Date(Date.parse(dueAt) - hours * 3_600_000).toISOString()
-  const tickets = state.tickets.map((t) => (t.status === 'Open' && t.dueAt ? { ...t, dueAt: shift(t.dueAt) } : t))
+  const tickets = state.tickets.map((t) => (t.status === 'Open' && t.dueAt ? { ...t, dueAt: shift(t.dueAt), simulated: true } : t))
   return checkOverdue({ ...state, tickets }, now)
 }
 
@@ -119,6 +121,46 @@ export function caseReducer(state: CaseState, action: CaseAction): CaseState {
 
     case 'eventsSeen':
       return { ...state, seenEvents: state.events.length }
+
+    case 'sharedTicketsLoaded': {
+      const incoming = new Map(action.tickets.map(ticket => [ticket.id, ticket]))
+      const merged = state.tickets.map(ticket => {
+        const shared = incoming.get(ticket.id)
+        if (!shared) return ticket
+        incoming.delete(ticket.id)
+        if (ticket.revision && shared.revision && shared.revision <= ticket.revision) return ticket
+        if (ticket.simulated && shared.status === 'Open') {
+          const serverEvents = new Set(shared.timeline.map(event => `${event.at}:${event.text}`))
+          return {
+            ...shared, simulated: true,
+            priority: PRIORITY_RANK[ticket.priority] >= PRIORITY_RANK[shared.priority] ? ticket.priority : shared.priority,
+            dueAt: PRIORITY_RANK[shared.priority] > PRIORITY_RANK[ticket.priority]
+              ? (ticket.dueAt && shared.dueAt && Date.parse(ticket.dueAt) < Date.parse(shared.dueAt) ? ticket.dueAt : shared.dueAt)
+              : ticket.dueAt,
+            escalation: ticket.escalation,
+            timeline: [...shared.timeline, ...ticket.timeline.filter(event => !serverEvents.has(`${event.at}:${event.text}`))],
+          }
+        }
+        return shared
+      })
+      let next = { ...state, tickets: [...incoming.values(), ...merged] }
+      const before = state.tickets.find(ticket => ticket.id === state.chat.memory.ticketId)
+      const after = next.tickets.find(ticket => ticket.id === state.chat.memory.ticketId)
+      if (!before || !after || before === after) return next
+      const at = clockTime(after.revision ? new Date(after.revision) : new Date())
+      if (before.status !== 'Resolved' && after.status === 'Resolved') {
+        next = addToChat(next, {
+          id: `resolved-${after.id}-${after.revision}`, from: 'system', at,
+          text: `Ticket #${after.id} has been resolved. If you still need help, just send a message.`,
+        })
+      }
+      after.conversation.slice(before.conversation.length).forEach((message, index) => {
+        if (message.from === 'agent') next = addToChat(next, {
+          id: `reply-${after.id}-${after.revision}-${index}`, from: 'agent', author: after.team, text: message.text, at,
+        }, 1)
+      })
+      return next
+    }
 
     case 'ticketCreated':
       if (state.tickets.some((t) => t.id === action.ticket.id)) return state

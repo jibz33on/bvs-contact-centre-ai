@@ -29,8 +29,8 @@ describe('finishCall', () => {
   const ticket = createdTicket(actions)
 
   it('creates the next ticket as a High phone ticket for the visa team', () => {
-    expect(ticketId).toBe('1042')
-    expect(ticket).toMatchObject({ id: '1042', channel: 'Phone', priority: 'High', team: 'Visa team', customer: 'Yusuf Rahman', ref: 'BVS-10311' })
+    expect(ticketId).toBe('demo-1042')
+    expect(ticket).toMatchObject({ id: 'demo-1042', channel: 'Phone', priority: 'High', team: 'Visa team', customer: 'Yusuf Rahman', ref: 'BVS-10311' })
   })
 
   it('stores the call transcript on the ticket', () => {
@@ -49,9 +49,9 @@ describe('finishCall', () => {
   })
 
   it('takes the next free number when #1042 already exists', () => {
-    const existing = { ...SEED_TICKETS[0], id: '1042' }
+    const existing = { ...SEED_TICKETS[0], id: 'demo-1042' }
 
-    expect(finish([existing, ...SEED_TICKETS]).ticketId).toBe('1043')
+    expect(finish([existing, ...SEED_TICKETS]).ticketId).toBe('demo-1043')
   })
 })
 

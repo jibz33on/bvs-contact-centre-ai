@@ -31,9 +31,9 @@ describe("Aisha's complaint", () => {
   const result = turn(AISHA_LINE)
   const [ticket] = createdTickets(result)
 
-  it('creates ticket #1042, High, for the visa team, linked to her application', () => {
+  it('creates ticket #demo-1042, High, for the visa team, linked to her application', () => {
     expect(ticket).toMatchObject({
-      id: '1042',
+      id: 'demo-1042',
       customer: 'Aisha Khan',
       ref: 'BVS-10234',
       priority: 'High',
@@ -41,11 +41,11 @@ describe("Aisha's complaint", () => {
       channel: 'Chat',
       status: 'Open',
     })
-    expect(result.memory.ticketId).toBe('1042')
+    expect(result.memory.ticketId).toBe('demo-1042')
   })
 
   it('tells her the ticket number, the blocker and when to expect a reply', () => {
-    expect(result.reply).toContain('#1042')
+    expect(result.reply).toContain('#demo-1042')
     expect(result.reply).toContain('passport copy')
     expect(result.reply).toMatch(/within 2 hours/)
   })
@@ -60,14 +60,14 @@ describe("Aisha's complaint", () => {
   })
 
   it('offers a link to the same ticket in the staff console', () => {
-    expect(result.chips).toContainEqual(expect.objectContaining({ to: '/staff/tickets/1042' }))
+    expect(result.chips).toContainEqual(expect.objectContaining({ to: '/staff/tickets/demo-1042' }))
   })
 
   it('does not create a second ticket when she complains again', () => {
     const [, again] = conversation(AISHA_LINE, 'This is taking too long!')
 
     expect(createdTickets(again)).toEqual([])
-    expect(again.reply).toContain('#1042')
+    expect(again.reply).toContain('#demo-1042')
   })
 })
 
@@ -77,7 +77,7 @@ describe('asking for details', () => {
 
     expect(first.reply).toMatch(/reference/i)
     expect(createdTickets(first)).toEqual([])
-    expect(createdTickets(second)[0]?.id).toBe('1042')
+    expect(createdTickets(second)[0]?.id).toBe('demo-1042')
   })
 
   it('says so when the reference does not exist', () => {
@@ -106,8 +106,8 @@ describe('hand-off always creates a ticket', () => {
   it('for a request to talk to a person, even without details', () => {
     const result = turn('I want to talk to a person')
 
-    expect(createdTickets(result)[0]).toMatchObject({ id: '1042', team: 'Front desk' })
-    expect(result.reply).toContain('#1042')
+    expect(createdTickets(result)[0]).toMatchObject({ id: 'demo-1042', team: 'Front desk' })
+    expect(result.reply).toContain('#demo-1042')
   })
 
   it('after two messages it cannot understand', () => {

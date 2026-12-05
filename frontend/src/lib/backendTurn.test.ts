@@ -22,6 +22,7 @@ function reply(overrides: Partial<ChatReply> = {}): ChatReply {
 
 const ESCALATE = {
   type: 'escalate' as const,
+  ticketNumber: '5042',
   reason: 'complaint' as const,
   category: 'Complaint',
   priority: 'High' as const,
@@ -58,6 +59,8 @@ describe('backendTurn', () => {
 
     const created = turn.actions.find((a) => a.type === 'ticketCreated')
     expect(created?.type === 'ticketCreated' && created.ticket).toMatchObject({
+      id: '5042',
+      persistent: true,
       team: 'Visa team',
       priority: 'High',
       rule: 'Open more than 10 days → High',
@@ -100,7 +103,7 @@ describe('backendTurn', () => {
       team: 'Front desk',
       customer: 'Jibin Kunjumon',
       subject: 'Find an application (no reference)',
-      contactEmail: 'jibin@example.com',
+      contactEmail: 'j•••@example.com',
     })
     const logged = turn.actions.filter((a) => a.type === 'eventLogged').map((a) => JSON.stringify(a))
     expect(logged.join(' ')).not.toContain('jibin@example.com')
@@ -177,8 +180,8 @@ it('puts an email the customer gives after the ticket onto that ticket, masked i
   const updated = next.actions.find(a => a.type === 'ticketUpdated')
   if (!updated || updated.type !== 'ticketUpdated') throw new Error('Missing update')
   expect(updated.id).toBe(created.ticket.id)
-  expect(updated.changes.contactEmail).toBe('sam.lee@example.com')
-  expect(updated.changes.timeline?.at(-1)?.text).toBe('Acknowledgement email sent to s•••@example.com')
+  expect(updated.changes.contactEmail).toBe('s•••@example.com')
+  expect(updated.changes.timeline?.at(-1)?.text).toBe('Contact email provided')
 })
 
 it('clears an old ticket when the backend starts a new session', () => {
@@ -186,10 +189,17 @@ it('clears an old ticket when the backend starts a new session', () => {
   expect(next.memory.ticketId).toBeUndefined()
 })
 
-it('records the (mocked) acknowledgement email only with the address masked', () => {
+it('leaves email delivery history to the backend', () => {
   const turn = backendTurn({ ...base, response: reply({ actions: [ESCALATE] }) })
   const created = turn.actions.find(a => a.type === 'ticketCreated')
   if (!created || created.type !== 'ticketCreated') throw new Error('Missing ticket')
   const acknowledgement = created.ticket.timeline.find(event => /email sent/i.test(event.text))
-  expect(acknowledgement?.text).toMatch(/^Acknowledgement email sent to \w•••@/)
+  expect(acknowledgement).toBeUndefined()
+})
+
+
+it('does not invent a ticket number when persistence failed', () => {
+  const turn = backendTurn({ ...base, response: reply({ actions: [{ ...ESCALATE, ticketNumber: null }] }) })
+  expect(turn.actions.some(action => action.type === 'ticketCreated')).toBe(false)
+  expect(turn.memory.ticketId).toBeUndefined()
 })

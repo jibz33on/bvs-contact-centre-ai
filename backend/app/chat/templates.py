@@ -267,7 +267,8 @@ NO_CONTACT_EMAIL = (
 
 def mask_email(email: str) -> str:
     """aisha@example.com -> a•••@example.com, so the full address is never repeated."""
-    user, _, domain = email.partition("@")
+    user, _, domain = email.rpartition("@")
+    user = user.lstrip('"')
     return f"{user[0]}•••@{domain}" if user and domain else "•••"
 
 

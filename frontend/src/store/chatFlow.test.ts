@@ -35,7 +35,7 @@ const aisha = () => send(createInitialState(), 'Aisha Khan, BVS-10234. My visa i
 describe('customer to staff', () => {
   it('shows the live chat as the conversation on the new ticket', () => {
     const state = aisha()
-    const ticket = findTicket(state, '1042')!.ticket
+    const ticket = findTicket(state, 'demo-1042')!.ticket
 
     expect(conversationFor(state, ticket).map((m) => m.from)).toEqual(['customer', 'ai'])
   })
@@ -43,7 +43,7 @@ describe('customer to staff', () => {
   it('makes staff the owner of the next action', () => {
     const state = aisha()
 
-    expect(nextOwner(findTicket(state, '1042')!.ticket)).toBe('Visa team')
+    expect(nextOwner(findTicket(state, 'demo-1042')!.ticket)).toBe('Visa team')
   })
 
   it('keeps a moved appointment on the application', () => {
@@ -55,21 +55,21 @@ describe('customer to staff', () => {
 })
 
 describe('acknowledgement', () => {
-  it('records a masked acknowledgement email on the new ticket', () => {
-    const ticket = findTicket(aisha(), '1042')!.ticket
+  it('records chat acknowledgement without claiming email delivery', () => {
+    const ticket = findTicket(aisha(), 'demo-1042')!.ticket
 
-    expect(ticket.timeline.map((t) => t.text)).toContain('Acknowledgement email sent to a•••@example.com')
+    expect(ticket.timeline.map((t) => t.text)).toContain('Acknowledgement shown in the chat')
   })
 
   it('keeps the email address out of the activity log', () => {
     const state = aisha()
 
-    expect(state.events.map((e) => e.text)).toContain('Acknowledgement email sent')
+    expect(state.events.map((e) => e.text)).toContain('Acknowledgement shown in the chat')
     expect(state.events.some((e) => e.text.includes('@'))).toBe(false)
   })
 
   it('gives the new ticket a real deadline from its priority', () => {
-    const ticket = findTicket(aisha(), '1042')!.ticket
+    const ticket = findTicket(aisha(), 'demo-1042')!.ticket
     const hoursLeft = (Date.parse(ticket.dueAt!) - Date.now()) / 3_600_000
 
     expect(ticket.priority).toBe('High')
@@ -85,8 +85,8 @@ describe('acknowledgement', () => {
 
 describe('staff to customer', () => {
   it('delivers a staff reply into the customer chat and hands the next action to the customer', () => {
-    const state = caseReducer(aisha(), { type: 'replySent', id: '1042', text: 'Dear Aisha, ...', at: '10:05', messageId: 'm1' })
-    const ticket = findTicket(state, '1042')!.ticket
+    const state = caseReducer(aisha(), { type: 'replySent', id: 'demo-1042', text: 'Dear Aisha, ...', at: '10:05', messageId: 'm1' })
+    const ticket = findTicket(state, 'demo-1042')!.ticket
 
     expect(state.chat.messages.at(-1)).toMatchObject({ from: 'agent', author: 'Visa team', text: 'Dear Aisha, ...' })
     expect(state.chat.unreadReplies).toBe(1)
@@ -96,7 +96,7 @@ describe('staff to customer', () => {
   })
 
   it('clears unread replies when the customer opens the chat', () => {
-    const replied = caseReducer(aisha(), { type: 'replySent', id: '1042', text: 'Hi', at: '10:05', messageId: 'm1' })
+    const replied = caseReducer(aisha(), { type: 'replySent', id: 'demo-1042', text: 'Hi', at: '10:05', messageId: 'm1' })
 
     expect(caseReducer(replied, { type: 'chatOpened' }).chat.unreadReplies).toBe(0)
   })
@@ -110,8 +110,8 @@ describe('staff to customer', () => {
   })
 
   it('tells the customer when their ticket is resolved, and nobody owes anything', () => {
-    const state = caseReducer(aisha(), { type: 'ticketResolved', id: '1042', at: '10:10', messageId: 'm2' })
-    const ticket = findTicket(state, '1042')!.ticket
+    const state = caseReducer(aisha(), { type: 'ticketResolved', id: 'demo-1042', at: '10:10', messageId: 'm2' })
+    const ticket = findTicket(state, 'demo-1042')!.ticket
 
     expect(ticket.status).toBe('Resolved')
     expect(nextOwner(ticket)).toBeNull()
@@ -119,8 +119,8 @@ describe('staff to customer', () => {
   })
 
   it('records a reassignment on the timeline', () => {
-    const state = caseReducer(aisha(), { type: 'ticketReassigned', id: '1042', team: 'Front desk', at: '10:06' })
-    const ticket = findTicket(state, '1042')!.ticket
+    const state = caseReducer(aisha(), { type: 'ticketReassigned', id: 'demo-1042', team: 'Front desk', at: '10:06' })
+    const ticket = findTicket(state, 'demo-1042')!.ticket
 
     expect(ticket.team).toBe('Front desk')
     expect(ticket.timeline.at(-1)?.text).toBe('Reassigned from Visa team to Front desk')

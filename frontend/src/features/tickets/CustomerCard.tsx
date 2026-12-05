@@ -19,7 +19,7 @@ export function CustomerCard({ ticket, application }: { ticket: Ticket; applicat
     ['Status', application.status],
     ['Waiting for', application.blocker],
     ['Appointment', application.appointment],
-    ['Email', application.email],
+    ['Email', ticket.contactEmail ?? application.email],
     ['Phone', application.phone],
   ]
   return (

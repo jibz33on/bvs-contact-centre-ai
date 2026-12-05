@@ -38,6 +38,10 @@ export interface TimelineEntry {
 
 export interface Ticket {
   id: string
+  persistent?: boolean
+  revision?: string
+  createdAt?: string
+  simulated?: boolean
   subject: string
   customer: string
   /** The application reference, when the customer gave one. */
@@ -179,6 +183,7 @@ export type CaseAction =
   | { type: 'eventLogged'; event: ActivityEvent }
   | { type: 'eventsSeen' }
   | { type: 'ticketCreated'; ticket: Ticket }
+  | { type: 'sharedTicketsLoaded'; tickets: Ticket[] }
   | { type: 'ticketUpdated'; id: string; changes: Partial<Omit<Ticket, 'id'>> }
   | { type: 'ticketReassigned'; id: string; team: Team; at: string }
   | { type: 'ticketResolved'; id: string; at: string; messageId: string }

@@ -25,7 +25,7 @@
         "toEmail": "={{ $json.body.email }}",
         "subject": "We've received your request \u2013 BVS Global",
         "emailFormat": "text",
-        "text": "={{ `Hi ${$json.body.first_name},\nThanks for contacting BVS Global. We've received your request about ${$json.body.topic}.\nOur ${$json.body.team} will contact you within ${$json.body.reply_time}.\nPlease don't reply to this email.` }}",
+        "text": "={{ `Hi ${$json.body.first_name},\nThanks for contacting BVS Global. We've received your request about ${$json.body.topic}.\nYour ticket number is #${$json.body.ticket_number}.\nOur ${$json.body.team} will contact you within ${$json.body.reply_time}.\nPlease don't reply to this email.` }}",
         "options": {
           "appendAttribution": false
         }

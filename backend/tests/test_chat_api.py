@@ -303,6 +303,9 @@ def test_complaint_handoff_serializes_triage_and_does_not_repeat(
         "why",
         "nextAction",
         "contactEmail",
+        "ticketNumber",
+        "createdAt",
+        "dueAt",
     }
     assert escalation["contactEmail"] is None
     assert escalation["priority"] == "High" and escalation["team"] == "Visa team"

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { saveTicketAction } from '../../lib/ticketApi'
 import { clockTime, newId } from '../../lib/clock'
 import { draftReply, TONES, type Tone } from '../../lib/drafts'
 import { useCase } from '../../store/caseContext'
@@ -10,6 +11,8 @@ export function ReplyBox({ ticket, onChat }: { ticket: Ticket; onChat: boolean }
   const { dispatch } = useCase()
   const draftFor = (t: Tone) =>
     ticket.replyBody ? draftReply({ customerName: ticket.customer, team: ticket.team, body: ticket.replyBody }, t) : ''
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [tone, setTone] = useState<Tone>('standard')
   const [text, setText] = useState(() => draftFor('standard'))
 
@@ -18,13 +21,23 @@ export function ReplyBox({ ticket, onChat }: { ticket: Ticket; onChat: boolean }
     setText(draftFor(next))
   }
 
-  function send() {
-    const at = clockTime()
-    dispatch({ type: 'replySent', id: ticket.id, text: text.trim(), at, messageId: newId() })
-    dispatch({
-      type: 'eventLogged',
-      event: { id: newId(), text: `${ticket.team} replied on #${ticket.id}`, at, link: `/staff/tickets/${ticket.id}` },
-    })
+  async function send() {
+    setBusy(true)
+    setError(null)
+    try {
+      const saved = ticket.persistent ? await saveTicketAction(ticket.id, { reply: text.trim() }) : null
+      const at = clockTime()
+      if (!saved) dispatch({ type: 'replySent', id: ticket.id, text: text.trim(), at, messageId: newId() })
+      dispatch({
+        type: 'eventLogged',
+        event: { id: newId(), text: `${ticket.team} replied on #${ticket.id}`, at, link: `/staff/tickets/${ticket.id}` },
+      })
+      if (saved) dispatch({ type: 'sharedTicketsLoaded', tickets: [saved] })
+    } catch {
+      setError('The reply could not be saved. Please try again.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -47,9 +60,10 @@ export function ReplyBox({ ticket, onChat }: { ticket: Ticket; onChat: boolean }
         Reply text
       </label>
       <textarea id="reply" value={text} onChange={(e) => setText(e.target.value)} rows={7} />
+      {error && <p role="alert">{error}</p>}
       <div className="reply-foot">
         <span className="small muted">{onChat ? 'Appears in the customer’s chat' : 'Sent by email (simulated)'}</span>
-        <button type="button" className="btn btn-primary" disabled={!text.trim()} onClick={send}>
+        <button type="button" className="btn btn-primary" disabled={!text.trim() || busy} onClick={() => void send()}>
           Send reply
         </button>
       </div>

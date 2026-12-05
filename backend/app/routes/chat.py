@@ -16,6 +16,7 @@ from app.chat.session_store import InMemorySessionStore
 from app.config import get_settings
 from app.integrations.acknowledgement import acknowledgement_sender
 from app.integrations.bedrock import chat_bedrock_models
+from app.routes.tickets import get_tickets
 
 router = APIRouter(tags=["chat"])
 logger = logging.getLogger(__name__)
@@ -69,7 +70,14 @@ def get_chat_service() -> ChatService:
         repository=PostgresApplicationRepository(),
         nova=get_chat_nova(),
         responder=get_chat_responder(),
-        acknowledgement=acknowledgement_sender(settings),
+        tickets=get_tickets(),
+        acknowledgement=acknowledgement_sender(
+            settings,
+            lambda message, sent: get_tickets().record_ack(
+                message.ticket_number, sent, message.email
+            ),
+            lambda message: get_tickets().claim_ack(message.ticket_number),
+        ),
     )
 
 

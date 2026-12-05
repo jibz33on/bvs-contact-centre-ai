@@ -22,8 +22,7 @@ CREATE TABLE IF NOT EXISTS applications (
 );
 
 ALTER TABLE applications
-    ADD COLUMN IF NOT EXISTS days_open integer CHECK (days_open >= 0),
-    DROP COLUMN IF EXISTS opened_on;
+    ADD COLUMN IF NOT EXISTS days_open integer CHECK (days_open >= 0);
 
 CREATE INDEX IF NOT EXISTS applications_customer_id_idx ON applications (customer_id);
 
@@ -68,3 +67,28 @@ CREATE TABLE IF NOT EXISTS documents (
 
 CREATE INDEX IF NOT EXISTS documents_application_ref_idx ON documents (application_ref);
 CREATE INDEX IF NOT EXISTS documents_ticket_id_idx ON documents (ticket_id);
+
+-- Shared chat ticket metadata. Existing rows and sample numbers are preserved.
+ALTER TABLE tickets
+    ADD COLUMN IF NOT EXISTS chat_session_id uuid,
+    ADD COLUMN IF NOT EXISTS subject text NOT NULL DEFAULT 'Customer enquiry',
+    ADD COLUMN IF NOT EXISTS customer_name text NOT NULL DEFAULT 'Website visitor',
+    ADD COLUMN IF NOT EXISTS why text NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS next_action text NOT NULL DEFAULT 'Reply to the customer',
+    ADD COLUMN IF NOT EXISTS conversation jsonb NOT NULL DEFAULT '[]'::jsonb,
+    ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS acknowledgement_state text NOT NULL DEFAULT 'not-sent';
+ALTER TABLE tickets ALTER COLUMN due_at DROP NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS tickets_chat_session_id_idx ON tickets (chat_session_id);
+ALTER TABLE ticket_events ADD COLUMN IF NOT EXISTS event_key text;
+CREATE UNIQUE INDEX IF NOT EXISTS ticket_events_key_idx ON ticket_events (ticket_id, event_key);
+CREATE INDEX IF NOT EXISTS tickets_created_at_idx ON tickets (created_at DESC);
+
+-- Serialize against ticket inserts while aligning the sequence on schema reapplication.
+CREATE SEQUENCE IF NOT EXISTS ticket_number_seq START WITH 1042;
+LOCK TABLE tickets IN SHARE ROW EXCLUSIVE MODE;
+SELECT setval('ticket_number_seq', GREATEST(
+    1041,
+    COALESCE((SELECT MAX(number::numeric) FROM tickets WHERE number ~ '^[0-9]+$'), 1041),
+    (SELECT CASE WHEN is_called THEN last_value ELSE last_value - 1 END FROM ticket_number_seq)
+)::bigint, true);

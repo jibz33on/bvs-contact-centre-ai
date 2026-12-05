@@ -150,7 +150,11 @@ def test_worker_posts_only_email_fields_with_short_timeout(monkeypatch):
             calls.append((method, path, json.loads(body), headers))
 
         def getresponse(self):
-            return type("Response", (), {"status": 200})()
+            return type(
+                "Response",
+                (),
+                {"status": 200, "read": lambda self, limit: b'{"success":true}'},
+            )()
 
         def close(self):
             pass
@@ -160,10 +164,11 @@ def test_worker_posts_only_email_fields_with_short_timeout(monkeypatch):
         "http://localhost:5678/webhook/bvs-acknowledgement", "test-secret"
     )
     message = module.Acknowledgement(
-        "customer@example.test", "Aisha", "Complaints", "Visa team", "2 hours"
+        "customer@example.test", "Aisha", "Complaints", "Visa team", "2 hours", "1042"
     )
     sender.submit(message)
     sender._queue.join()
+    sender._results.join()
     assert len(calls) == 1
     method, path, payload, headers = calls[0]
     assert method == "POST" and path == "/webhook/bvs-acknowledgement"
@@ -173,6 +178,7 @@ def test_worker_posts_only_email_fields_with_short_timeout(monkeypatch):
         "topic": "Complaints",
         "team": "Visa team",
         "reply_time": "2 hours",
+        "ticket_number": "1042",
     }
     assert headers[module.HEADER_NAME] == "test-secret"
     assert message.email not in repr(message)
@@ -190,10 +196,99 @@ def test_worker_failure_is_redacted_and_worker_continues(monkeypatch, caplog):
     )
     sender.submit(
         module.Acknowledgement(
-            "customer@example.test", "Aisha", "General", "Front desk", "4 hours"
+            "customer@example.test", "Aisha", "General", "Front desk", "4 hours", "1042"
         )
     )
     sender._queue.join()
+    sender._results.join()
     assert "reason=webhook" in caplog.text
     assert "private payload" not in caplog.text
     assert "customer@example.test" not in caplog.text
+
+
+@pytest.mark.parametrize("confirmed", [True, False])
+def test_webhook_confirmation_updates_ticket_history(monkeypatch, confirmed):
+    import json
+
+    import app.integrations.acknowledgement as module
+    from app.tickets.repository import InMemoryTicketRepository
+    from tests.test_tickets import chat
+
+    class Connection:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def request(self, *args, **kwargs):
+            pass
+
+        def getresponse(self):
+            class Response:
+                status = 200
+
+                def read(self, limit):
+                    return json.dumps({"success": confirmed}).encode()
+
+            return Response()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(module, "HTTPConnection", Connection)
+    tickets = InMemoryTicketRepository()
+    sender = module.WebhookSender(
+        "http://localhost:5678/webhook/bvs-acknowledgement",
+        "test-secret",
+        lambda message, sent: tickets.record_ack(
+            message.ticket_number, sent, message.email
+        ),
+        lambda message: tickets.claim_ack(message.ticket_number),
+    )
+    send = chat(tickets, sender)
+    send("Aisha Khan BVS-10234")
+    response = send("my visa is late")
+    sender._queue.join()
+    sender._results.join()
+    ticket = tickets.get(response.actions[0].ticket_number)
+    assert ticket.ack_state == ("sent" if confirmed else "failed")
+    assert any(
+        ("email sent" if confirmed else "email failed") in event["text"]
+        for event in ticket.events
+    )
+    assert all("test@example.test" not in event["text"] for event in ticket.events)
+
+
+def test_full_delivery_queue_records_failure_without_blocking_chat(monkeypatch):
+    import time
+    from queue import Full
+    from threading import Event
+
+    import app.integrations.acknowledgement as module
+
+    started, release = Event(), Event()
+
+    def result(message, sent):
+        assert sent is False
+        started.set()
+        release.wait(1)
+
+    sender = module.WebhookSender(
+        "http://localhost:5678/webhook/bvs-acknowledgement", "test-secret", result
+    )
+
+    def full(message):
+        raise Full
+
+    monkeypatch.setattr(sender._queue, "put_nowait", full)
+    before = time.monotonic()
+    sender.submit(
+        module.Acknowledgement(
+            "test@example.test", "Synthetic", "General", "Front desk", "4 hours", "1042"
+        )
+    )
+    elapsed = time.monotonic() - before
+    try:
+        assert elapsed < 0.2
+        assert started.wait(1)
+    finally:
+        release.set()
+        sender._results.join()

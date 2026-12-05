@@ -60,11 +60,11 @@ describe('document loop', () => {
 
   it("shows Aisha's passport on the staff side, on her ticket", () => {
     const state = send(aishaComplains(), ['aisha-passport'])
-    const group = groupForTicket(state, findTicket(state, '1042')!.ticket, TODAY)
+    const group = groupForTicket(state, findTicket(state, 'demo-1042')!.ticket, TODAY)
 
     expect(group?.latest.map((d) => d.scan.type)).toEqual(['Passport'])
     expect(group?.summary.status).toBe('ready')
-    expect(findTicket(state, '1042')!.ticket.nextAction).toBe('Check the passport, then reply')
+    expect(findTicket(state, 'demo-1042')!.ticket.nextAction).toBe('Check the passport, then reply')
   })
 
   it('tells the customer in the chat when staff ask for a new document', () => {

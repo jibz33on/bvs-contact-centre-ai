@@ -80,3 +80,18 @@ describe('storage', () => {
     expect(() => saveState(blocked, createInitialState())).not.toThrow()
   })
 })
+
+it('migrates legacy browser ticket numbers and removes unconfirmed email claims', () => {
+  const store = memoryStore()
+  const initial = createInitialState()
+  const legacy = {
+    ...initial,
+    tickets: [{ ...initial.tickets[0], id: '1042', timeline: [{ text: 'Acknowledgement email sent to j•••@example.com', at: '10:00' }] }],
+    call: { step: 3, ticketId: '1042' },
+  }
+  saveState(store, legacy)
+  const loaded = loadState(store)
+  expect(loaded.tickets[0].id).toBe('demo-1042')
+  expect(loaded.tickets[0].timeline).toEqual([])
+  expect(loaded.call).toEqual({ step: 3, ticketId: 'demo-1042' })
+})
