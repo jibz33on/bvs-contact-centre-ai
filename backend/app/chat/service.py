@@ -12,7 +12,7 @@ from app.chat.fast_replies import fast_reply
 from app.chat.identity import forgive_reference
 from app.chat.nova_reply import NovaResponder
 from app.chat.nova_understanding import NovaUnderstander
-from app.chat.policy import PolicyResult, decide
+from app.chat.policy import PolicyResult, continue_application_lookup, decide
 from app.chat.schemas import ChatRequest, ChatResponse, MemoryOut, ReplyMeta
 from app.chat.session_store import ChatSession, ChatTurn, SessionStore
 from app.chat.understanding import understand, understand_with_rules
@@ -138,7 +138,17 @@ class ChatService:
     def _reply(
         self, session: ChatSession, message: str, *, model_message: str | None = None
     ) -> PolicyResult:
-        message = forgive_reference(message, session.memory)
+        memory = session.memory
+        message = forgive_reference(message, memory)
+        if memory.application_lookup:
+            rules = understand_with_rules(message)
+            lookup_reply = continue_application_lookup(
+                message, rules, memory, self._repository
+            )
+            if lookup_reply is not None:
+                return lookup_reply
+            if rules.ref or edge_cases.has_malformed_reference(message):
+                memory = replace(memory, application_lookup=None)
         model_message = (
             forgive_reference(model_message, session.memory) if model_message else None
         )
@@ -148,10 +158,10 @@ class ChatService:
             else understand_with_rules(message)
         )
         result = replace(
-            decide(message, reading, session.memory, self._repository),
+            decide(message, reading, memory, self._repository),
             understood_by=reading.source,
         )
-        if self._responder is None:
+        if self._responder is None or result.outcome == "application_lookup":
             return result
         quick = fast_reply(result, session.id, len(session.turns) // 2)
         if quick is not None:

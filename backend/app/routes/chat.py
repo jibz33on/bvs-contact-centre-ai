@@ -1,4 +1,4 @@
-"""Expose the chatbot through FastAPI with shared in-memory dependencies."""
+"""Expose the chatbot through FastAPI with shared service dependencies."""
 
 import logging
 from functools import lru_cache
@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
-from app.cases.applications import InMemoryApplicationRepository
+from app.cases.postgres import PostgresApplicationRepository
 from app.chat.nova_reply import NovaResponder
 from app.chat.nova_understanding import NovaUnderstander
 from app.chat.rate_limit import SlidingWindowRateLimiter
@@ -65,7 +65,7 @@ def get_chat_service() -> ChatService:
     return ChatService(
         store,
         history_turns=settings.chat_history_turns,
-        repository=InMemoryApplicationRepository(),
+        repository=PostgresApplicationRepository(),
         nova=get_chat_nova(),
         responder=get_chat_responder(),
     )

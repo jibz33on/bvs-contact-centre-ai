@@ -10,6 +10,7 @@ from app.chat.identity import (
     Identity,
     IdentityProblem,
     name_beside_bad_reference,
+    plain_name,
     resolve_identity,
 )
 from app.chat.policy_result import PolicyResult, Turn
@@ -21,7 +22,7 @@ from app.chat.schemas import (
     RequestUploadAction,
     Understood,
 )
-from app.chat.session_store import Escalation, SessionMemory
+from app.chat.session_store import ApplicationLookup, Escalation, SessionMemory
 from app.chat.slots import FREE_SLOTS, handle_slot_reply
 from app.chat.triage import reply_within, triage
 from app.chat.understanding import INTENT_LABELS, Understanding
@@ -94,7 +95,7 @@ def decide(
         ),
         updated,
     )
-    return _route(message, turn, identity)
+    return _route(message, turn, identity, repository)
 
 
 def _person_first(
@@ -148,7 +149,9 @@ def _verify_edge_details(
     return replace(reply, memory=identity.memory)
 
 
-def _route(message: str, turn: Turn, identity: Identity) -> PolicyResult:
+def _route(
+    message: str, turn: Turn, identity: Identity, repository: ApplicationRepository
+) -> PolicyResult:
     if identity.problem:
         return _identity_error(turn, identity.problem)
     subject = conversation.topic(message)
@@ -171,7 +174,7 @@ def _route(message: str, turn: Turn, identity: Identity) -> PolicyResult:
     intent = _active_intent(turn, identity.has_new_details)
     case_intent = _case_intent(intent)
     if case_intent and identity.application is None:
-        return _request_identity(message, turn, case_intent)
+        return _request_identity(message, turn, case_intent, repository)
     if intent not in (
         "greeting",
         "closing",
@@ -224,12 +227,21 @@ def _is_verification_handoff(memory: SessionMemory, intent: str) -> bool:
     )
 
 
-def _request_identity(message: str, turn: Turn, pending: CaseIntent) -> PolicyResult:
+def _request_identity(
+    message: str, turn: Turn, pending: CaseIntent, repository: ApplicationRepository
+) -> PolicyResult:
     turn = replace(turn, memory=replace(turn.memory, pending=pending))
     has_name = turn.memory.name is not None
     if turn.memory.no_reference:
         if turn.memory.escalation is not None:
             return _escalate("", turn, "case-lookup", None)  # already with the team
+        if repository.email_lookup_enabled:
+            lookup = ApplicationLookup(enquiry.draft(turn.memory, message))
+            return _lookup_turn(replace(turn.memory, application_lookup=lookup)).answer(
+                "application_lookup",
+                "What's the email you applied with?",
+                {},
+            )
         return enquiry.start(turn, message)
     if not has_name and turn.understood.intent == "unknown":
         return edge_cases.retry_name(turn)
@@ -242,6 +254,120 @@ def _request_identity(message: str, turn: Turn, pending: CaseIntent) -> PolicyRe
         ),
         {"prompt": "application reference" if has_name else "full name"},
         (templates.AISHA,),
+    )
+
+
+def _lookup_turn(memory: SessionMemory) -> Turn:
+    return Turn(Understood(intent="details", label=INTENT_LABELS["details"]), memory)
+
+
+def continue_application_lookup(
+    message: str,
+    reading: Understanding,
+    memory: SessionMemory,
+    repository: ApplicationRepository,
+) -> PolicyResult | None:
+    """Complete email verification without passing contact details to Nova."""
+    lookup = memory.application_lookup
+    if lookup is None or reading.ref or edge_cases.has_malformed_reference(message):
+        return None
+    turn = _lookup_turn(memory)
+    if lookup.choices:
+        if reading.intent in enquiry.OTHER_REQUESTS or reading.intent == "faq":
+            return None
+        answer = message.strip().rstrip(".")
+        for number, application in enumerate(lookup.choices, start=1):
+            if answer in (str(number), f"Option {number}"):
+                return _finish_lookup(turn, application)
+        return _lookup_choices(turn, lookup.choices)
+
+    supplied_email = edge_cases.EMAIL.search(message)
+    if enquiry.declines_email(message, reading) or (
+        supplied_email is None
+        and message.strip(" .!").lower()
+        in {"i have no email", "i don't have email", "i didn't apply with an email"}
+    ):
+        return enquiry.resume(replace(memory, application_lookup=None), lookup.enquiry)
+    if supplied_email is None and (
+        reading.intent in enquiry.OTHER_REQUESTS or reading.intent == "faq"
+    ):
+        return None
+    email = supplied_email[0] if supplied_email else lookup.email
+    if email is None:
+        return turn.answer(
+            "application_lookup", "What's the email you applied with?", {}
+        )
+    if supplied_email:
+        name_text = message[: supplied_email.start()]
+        name = plain_name(name_text.strip(" ,.;:")) or memory.name
+    else:
+        name = memory.name or plain_name(message.strip(" ."))
+    if name is None:
+        return _lookup_turn(
+            replace(memory, application_lookup=replace(lookup, email=email))
+        ).answer(
+            "application_lookup",
+            "What's your full name as it appears on the application?",
+            {},
+        )
+
+    turn = _lookup_turn(replace(memory, name=name))
+    matches = repository.find_by_name_and_email(name, email)
+    if not matches:
+        return enquiry.resume(
+            replace(turn.memory, application_lookup=None),
+            lookup.enquiry,
+            opening=templates.INVALID_DETAILS,
+        )
+    if len(matches) == 1:
+        return _finish_lookup(turn, matches[0])
+    return _lookup_choices(turn, matches)
+
+
+def _lookup_choices(turn: Turn, choices: tuple[Application, ...]) -> PolicyResult:
+    lookup = turn.memory.application_lookup
+    assert lookup is not None
+    memory = replace(
+        turn.memory, application_lookup=replace(lookup, email=None, choices=choices)
+    )
+    options = tuple(
+        Chip(label=f"{number}. {app.service} ({app.ref})", say=f"Option {number}")
+        for number, app in enumerate(choices, start=1)
+    )
+    return _lookup_turn(memory).answer(
+        "application_lookup",
+        "I found several applications. Which one did you mean?\n\n"
+        + "\n".join(option.label for option in options),
+        {},
+        options,
+    )
+
+
+def _finish_lookup(turn: Turn, application: Application) -> PolicyResult:
+    pending = turn.memory.pending
+    memory = replace(
+        turn.memory,
+        name=application.name,
+        ref=application.ref,
+        pending=None,
+        candidate_ref=None,
+        no_reference=None,
+        enquiry=None,
+        application_lookup=None,
+        misunderstood=0,
+        nonsense_count=0,
+    )
+    turn = Turn(
+        Understood(
+            intent="details", label=INTENT_LABELS["details"], ref=application.ref
+        ),
+        memory,
+    )
+    intent = pending if pending in ("reschedule", "missing-documents") else "status"
+    answer = _case_answer(turn, intent, application)
+    return replace(
+        answer,
+        reply=f"I found your application. Your reference is **{application.ref}**. {answer.reply}",
     )
 
 

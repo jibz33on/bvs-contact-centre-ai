@@ -1,0 +1,122 @@
+"""PostgreSQL case storage with an offline demo fallback."""
+
+import logging
+from collections.abc import Callable
+from typing import ParamSpec, TypeVar
+
+from botocore.exceptions import BotoCoreError, ClientError
+from sqlalchemy import Engine, text
+from sqlalchemy.exc import (
+    InterfaceError,
+    OperationalError,
+    ProgrammingError,
+    SQLAlchemyError,
+    TimeoutError,
+)
+
+from app.cases.applications import Application, InMemoryApplicationRepository
+from app.integrations.db import DatabaseConfigError, get_engine
+
+logger = logging.getLogger(__name__)
+P = ParamSpec("P")
+T = TypeVar("T")
+
+_SELECT = """
+    SELECT a.ref, c.full_name AS name, a.service, a.status, a.step, c.email,
+           c.phone, a.previous_contacts, a.blocker, a.appointment, a.travel_date,
+           CURRENT_DATE - a.opened_on AS days_open
+    FROM applications AS a
+    JOIN customers AS c ON c.id = a.customer_id
+"""
+
+
+class PostgresApplicationRepository:
+    email_lookup_enabled = True
+
+    def __init__(self, engine: Callable[[], Engine] = get_engine) -> None:
+        self._engine = engine
+        self._offline = InMemoryApplicationRepository()
+
+    def _with_fallback(
+        self,
+        operation: Callable[P, T],
+        fallback: Callable[P, T],
+        *args: P.args,
+        **kwargs: P.kwargs,
+    ) -> T:
+        try:
+            return operation(*args, **kwargs)
+        except ProgrammingError as exc:
+            # A deployment may start before the schema is installed.
+            if getattr(exc.orig, "sqlstate", None) != "42P01":
+                raise RuntimeError("Application database query failed") from None
+        except (
+            OperationalError,
+            InterfaceError,
+            TimeoutError,
+            BotoCoreError,
+            ClientError,
+            DatabaseConfigError,
+        ):
+            pass
+        except SQLAlchemyError:
+            raise RuntimeError("Application database query failed") from None
+        logger.warning("Application database unavailable")
+        return fallback(*args, **kwargs)
+
+    def find(self, ref: str) -> Application | None:
+        return self._with_fallback(self._find, self._offline.find, ref)
+
+    def _find(self, ref: str) -> Application | None:
+        with self._engine().connect() as connection:
+            row = (
+                connection.execute(text(_SELECT + " WHERE a.ref = :ref"), {"ref": ref})
+                .mappings()
+                .one_or_none()
+            )
+            return Application(**row) if row is not None else None
+
+    def find_by_name_and_email(self, name: str, email: str) -> tuple[Application, ...]:
+        return self._with_fallback(
+            self._find_by_name_and_email,
+            self._offline.find_by_name_and_email,
+            name,
+            email,
+        )
+
+    def _find_by_name_and_email(self, name: str, email: str) -> tuple[Application, ...]:
+        query = (
+            _SELECT
+            + """
+            WHERE lower(c.email) = :email
+              AND lower(regexp_replace(btrim(c.full_name), '[[:space:]]+', ' ', 'g')) = :name
+            ORDER BY a.ref
+        """
+        )
+        with self._engine().connect() as connection:
+            rows = connection.execute(
+                text(query),
+                {"name": " ".join(name.lower().split()), "email": email.lower()},
+            ).mappings()
+            return tuple(Application(**row) for row in rows)
+
+    def update_appointment(self, ref: str, slot: str) -> Application:
+        return self._with_fallback(
+            self._update_appointment, self._offline.update_appointment, ref, slot
+        )
+
+    def _update_appointment(self, ref: str, slot: str) -> Application:
+        query = """
+            WITH updated AS (
+                UPDATE applications SET appointment = :slot WHERE ref = :ref RETURNING *
+            )
+        """ + _SELECT.replace("FROM applications AS a", "FROM updated AS a")
+        with self._engine().begin() as connection:
+            row = (
+                connection.execute(text(query), {"ref": ref, "slot": slot})
+                .mappings()
+                .one_or_none()
+            )
+            if row is None:
+                raise KeyError("Application unavailable")
+            return Application(**row)

@@ -123,6 +123,8 @@ def handle_slot_reply(
     repository: ApplicationRepository,
 ) -> PolicyResult | SessionMemory:
     """A booking or a change check, or the memory for the rest of the policy to use."""
+    if not (memory.booked_slot or memory.offered_slots):
+        return memory
     application = verified_application(memory, repository)
     if application is None:
         return memory

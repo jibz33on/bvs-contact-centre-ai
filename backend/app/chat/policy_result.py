@@ -13,6 +13,7 @@ Outcome = Literal[
     "closing",
     "ask_for_name",
     "ask_for_reference",
+    "application_lookup",
     "small_talk",
     "introduction",
     "clarify",

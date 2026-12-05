@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
+from app.cases.application import Application
 from app.chat.schemas import CaseIntent, ChatResponse, EscalationReason, Priority, Team
 
 Role = Literal["customer", "assistant"]
@@ -45,6 +46,13 @@ class EnquiryState:
 
 
 @dataclass(frozen=True)
+class ApplicationLookup:
+    enquiry: EnquiryState
+    email: str | None = None
+    choices: tuple[Application, ...] = ()
+
+
+@dataclass(frozen=True)
 class SessionMemory:
     name: str | None = None
     ref: str | None = None
@@ -59,6 +67,7 @@ class SessionMemory:
     new_enquiry_offered: bool = False
     # A customer without a usable reference: what they've told us and what we're asking.
     enquiry: EnquiryState | None = None
+    application_lookup: ApplicationLookup | None = None
     small_talk: int = 0
     # A first name the customer introduced themselves with, used only for wording.
     introduced_as: str | None = None

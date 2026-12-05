@@ -4,8 +4,8 @@ Like a good agent, the chat gets to know the request before handing it on: the f
 name if it isn't known, which service, what kind (work visa, degree attestation...),
 roughly when they applied and what they need. One question at a time, with tappable
 options, skipping anything already said. It sums up what it heard, asks for an email,
-and the Front desk gets an enquiry with that summary. Case details stay locked: only a
-matching name and reference open them. General questions are answered at any point.
+and the Front desk gets an enquiry with that summary. This handoff leaves case details
+locked. General questions are answered at any point.
 """
 
 import re
@@ -352,23 +352,33 @@ def _next(memory: SessionMemory, state: EnquiryState, opening: str) -> PolicyRes
     return _ask(memory, state, f"{opening} {question.text}".strip(), question.chips)
 
 
+def draft(memory: SessionMemory, message: str) -> EnquiryState:
+    state = EnquiryState(need=NEED_FROM_PENDING.get(memory.pending or ""))
+    return absorb(state, NO_REFERENCE.sub(" ", message), asked=None)
+
+
 def start(turn: Turn, message: str) -> PolicyResult:
     """Begin with what the customer already said, then ask for what's missing."""
-    state = EnquiryState(need=NEED_FROM_PENDING.get(turn.memory.pending or ""))
-    state = absorb(state, NO_REFERENCE.sub(" ", message), asked=None)
-    first = _first_name(turn.memory.name)
+    return resume(turn.memory, draft(turn.memory, message))
+
+
+def resume(
+    memory: SessionMemory, state: EnquiryState, *, opening: str | None = None
+) -> PolicyResult:
+    first = _first_name(memory.name)
     if first is None:
-        hello = f", {turn.memory.introduced_as}" if turn.memory.introduced_as else ""
+        hello = f", {memory.introduced_as}" if memory.introduced_as else ""
         return _ask(
-            turn.memory,
+            memory,
             replace(state, asking="name"),
-            f"No problem{hello}, we can find it another way. First, what's your "
-            "full name?",
+            f"{opening or f'No problem{hello}, we can find it another way.'} "
+            "First, what's your full name?",
         )
     return _next(
-        turn.memory,
+        memory,
         state,
-        f"No problem, {first}, we can find it another way. A few quick questions "
+        opening
+        or f"No problem, {first}, we can find it another way. A few quick questions "
         "so our team can track it down.",
     )
 
@@ -399,7 +409,7 @@ def _answer_name(
     return _next(memory, state, f"Thanks, {_first_name(name)}.")
 
 
-def _declines_email(message: str, understanding: Understanding) -> bool:
+def declines_email(message: str, understanding: Understanding) -> bool:
     """Nova may label "I'd rather not" as details, so read the words themselves too."""
     plain = " ".join(message.lower().replace("’", "'").strip(" .!?").split())
     return (
@@ -449,7 +459,7 @@ def continue_enquiry(
     if state.asking == "email":
         if email:
             return _open(memory, state, email[0])
-        if _declines_email(message, understanding):
+        if declines_email(message, understanding):
             return _open(memory, state, None)
         if _is_other_request(message, understanding):
             return memory
@@ -507,6 +517,6 @@ def answer_contact_question(
             facts,
             actions=(ContactEmailAction(email=email[0]),),
         )
-    if _declines_email(message, understanding):
+    if declines_email(message, understanding):
         return turn.answer("contact_email", templates.NO_CONTACT_EMAIL, facts)
     return memory
