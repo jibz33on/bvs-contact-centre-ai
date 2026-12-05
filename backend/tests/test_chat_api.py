@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from httpx import Response
 
 from app.cases.applications import APPLICATIONS, InMemoryApplicationRepository
-from app.chat.policy import FREE_SLOTS
+from app.chat.policy import free_slots
 from app.chat.rate_limit import SlidingWindowRateLimiter
 from app.chat.schemas import ChatResponse
 from app.chat.service import ChatService
@@ -246,7 +246,7 @@ def test_no_reference_reply_is_identical_for_zero_one_or_multiple_matches(
             client,
             "Aisha Khan, I don't have my reference",
             "I want to talk to a person",
-            FREE_SLOTS[0],
+            free_slots()[0],
         )
 
         offers.append((offer.reply, offer.chips, offer.actions))
@@ -263,12 +263,12 @@ def test_verification_gates_slots_and_booking_updates_the_case(
         client,
         "Can I reschedule my appointment? My reference is BVS-10198",
         "Rahul Menon",
-        FREE_SLOTS[0],
+        free_slots()[0],
     )
     assert not first.memory.offered_slots
-    assert offer.memory.offered_slots == FREE_SLOTS
+    assert offer.memory.offered_slots == free_slots()
     assert booking.understood is not None
-    assert booking.understood.label == f"Picked a slot · {FREE_SLOTS[0]}"
+    assert booking.understood.label == f"Picked a slot · {free_slots()[0]}"
     assert not booking.memory.offered_slots
     assert booking.actions[0].type == "appointmentBooked"
 
@@ -279,7 +279,7 @@ def test_verification_gates_slots_and_booking_updates_the_case(
     status = send(client, "Status of BVS-10198", str(booking.session_id))
 
     assert status.status_code == 200
-    assert FREE_SLOTS[0] in status.json()["reply"]
+    assert free_slots()[0] in status.json()["reply"]
 
 
 def test_complaint_handoff_serializes_triage_and_does_not_repeat(

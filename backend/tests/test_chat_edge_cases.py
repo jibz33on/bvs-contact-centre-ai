@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.cases.applications import InMemoryApplicationRepository
 from app.chat import service, templates
-from app.chat.policy import FREE_SLOTS
+from app.chat.policy import free_slots
 from app.chat.schemas import EscalateAction
 from app.chat.session_store import InMemorySessionStore
 from tests.conftest import RATE_LIMIT, FakeClock
@@ -396,13 +396,13 @@ def test_identity_change_invalidates_old_pair_and_slots(change: str) -> None:
     offer, changed, stale, status, recovered = policy_conversation(
         "Rahul Menon, BVS-10198. Can I reschedule my appointment?",
         change,
-        FREE_SLOTS[0],
+        free_slots()[0],
         "Status please",
         "Omar Haddad, BVS-10102",
         repository=repository,
     )
 
-    assert offer.memory.offered_slots == FREE_SLOTS
+    assert offer.memory.offered_slots == free_slots()
     for unverified in (changed, stale, status):
         assert_case_is_private(unverified)
         assert not unverified.actions

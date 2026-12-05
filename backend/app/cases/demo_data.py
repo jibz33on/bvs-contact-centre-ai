@@ -1,6 +1,7 @@
 """Synthetic starting values shared by the database seed and offline demo."""
 
 from app.cases.application import Application
+from app.cases.demo_calendar import day_label, slot_label, today, working_day
 
 DEMO_APPLICATIONS = (
     Application(
@@ -31,7 +32,8 @@ DEMO_APPLICATIONS = (
         service="Degree attestation",
         status="Appointment booked",
         step=1,
-        appointment="Tue 8 Dec, 10:00",
+        # Two working days ahead, so one free slot is always earlier (urgent travel).
+        appointment=slot_label(working_day(2), "10:00"),
         email="r•••@example.com",
         phone="+971 5• ••• ••07",
         previous_contacts=3,
@@ -53,7 +55,7 @@ DEMO_APPLICATIONS = (
         service="Visit visa",
         status="Awaiting embassy decision",
         step=2,
-        travel_date="Sat 5 Dec",
+        travel_date=day_label(today()),
         email="y•••@example.com",
         phone="+971 5• ••• ••33",
         previous_contacts=0,

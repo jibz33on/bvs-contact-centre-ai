@@ -22,12 +22,12 @@ from app.chat.schemas import (
     Understood,
 )
 from app.chat.session_store import ApplicationLookup, Escalation, SessionMemory
-from app.chat.slots import FREE_SLOTS, earlier_slots, handle_slot_reply
+from app.chat.slots import earlier_slots, free_slots, handle_slot_reply
 from app.chat.triage import reply_within, triage
 from app.chat.understanding import INTENT_LABELS, Understanding
 from app.knowledge.faq import match_faqs
 
-__all__ = ["FREE_SLOTS", "PolicyResult", "decide"]
+__all__ = ["PolicyResult", "decide", "free_slots"]
 CASE_INTENTS = get_args(CaseIntent)
 # Ticket replies that end with how a person will contact the customer. The others already
 # say it: an Arabic speaker continues this chat, an urgent caller without a name is asked
@@ -462,7 +462,7 @@ def _case_answer(turn: Turn, intent: str, application: Application) -> PolicyRes
     facts = {"ref": application.ref}
     voice = third_party.voice(turn.memory, application)
     if intent == "reschedule":
-        slots = tuple(s for s in FREE_SLOTS if s != application.appointment)
+        slots = tuple(s for s in free_slots() if s != application.appointment)
         if application.appointment:
             facts["appointment"] = application.appointment
         facts["available_slots"] = "\n".join(slots)

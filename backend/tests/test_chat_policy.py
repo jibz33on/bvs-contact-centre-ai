@@ -12,7 +12,7 @@ from app.cases.applications import (
 )
 from app.chat import templates
 from app.chat.nova_reply import is_fixed
-from app.chat.policy import FREE_SLOTS, PolicyResult, decide
+from app.chat.policy import PolicyResult, decide, free_slots
 from app.chat.schemas import (
     AppointmentBookedAction,
     EscalateAction,
@@ -131,7 +131,7 @@ def test_no_reference_handoff_never_exposes_candidates_or_unlocks_case_actions()
             "I want to talk to a person",
             "What is my status?",
             "Can I reschedule my appointment?",
-            FREE_SLOTS[0],
+            free_slots()[0],
             "Which documents are missing?",
             repository=repository,
         )
@@ -169,21 +169,21 @@ def test_booking_persists_an_immutable_update_and_filters_the_new_current_slot()
 
     offer, picked, status, next_offer = conversation(
         "Rahul Menon, BVS-10198. Can I reschedule my appointment?",
-        FREE_SLOTS[0].lower(),
+        free_slots()[0].lower(),
         "Status of BVS-10198",
         "Can I move my appointment?",
         repository=repository,
     )
 
-    assert offer.memory.offered_slots == FREE_SLOTS
+    assert offer.memory.offered_slots == free_slots()
     assert "confirmation email" not in picked.reply
-    assert picked.understood.label == f"Picked a slot · {FREE_SLOTS[0]}"
+    assert picked.understood.label == f"Picked a slot · {free_slots()[0]}"
     assert picked.actions == (
-        AppointmentBookedAction(ref="BVS-10198", slot=FREE_SLOTS[0]),
+        AppointmentBookedAction(ref="BVS-10198", slot=free_slots()[0]),
     )
     assert not picked.memory.offered_slots and picked.memory.misunderstood == 0
-    assert status.facts["appointment"] == FREE_SLOTS[0]
-    assert next_offer.memory.offered_slots == FREE_SLOTS[1:]
+    assert status.facts["appointment"] == free_slots()[0]
+    assert next_offer.memory.offered_slots == free_slots()[1:]
     assert before is not None and before.appointment == "Tue 8 Dec, 10:00"
 
 

@@ -6,9 +6,9 @@ free slot after booking gets one "Just to check" with Yes/No chips before anythi
 
 import re
 from dataclasses import replace
-from datetime import datetime
 
 from app.cases.applications import Application, ApplicationRepository
+from app.cases.demo_calendar import parse_slot, slot_label, working_day
 from app.chat import templates
 from app.chat.edge_cases import HANDOFF_ACCEPTANCES, HANDOFF_DECLINES, short_reply
 from app.chat.identity import verified_application
@@ -17,9 +17,9 @@ from app.chat.schemas import AppointmentBookedAction, Chip, Understood
 from app.chat.session_store import SessionMemory
 from app.chat.understanding import Understanding
 
-FREE_SLOTS = ("Mon 7 Dec, 14:00", "Thu 10 Dec, 11:30", "Fri 11 Dec, 09:00")
-# Demo slots carry no year; this one makes "Mon 7 Dec" comparable.
-DEMO_YEAR = 2026
+# Which working day ahead each free slot falls on, and its time. From Sat 5 Dec these
+# are Mon 7 Dec 14:00, Thu 10 Dec 11:30 and Fri 11 Dec 09:00.
+SLOT_PLAN = ((1, "14:00"), (4, "11:30"), (5, "09:00"))
 DAY_NAMES = {
     "mon": "monday",
     "tue": "tuesday",
@@ -43,19 +43,21 @@ CONFIRM_QUESTION = re.compile(
 )
 
 
-def _when(slot: str) -> datetime:
-    return datetime.strptime(f"{slot} {DEMO_YEAR}", "%a %d %b, %H:%M %Y")
+def free_slots() -> tuple[str, ...]:
+    """The demo's free slots, counted from today so they are never in the past."""
+    return tuple(slot_label(working_day(n), time) for n, time in SLOT_PLAN)
 
 
 def earlier_slots(appointment: str | None) -> tuple[str, ...]:
     """Free slots before the current appointment (all of them if it can't be read)."""
+    slots = free_slots()
     if appointment is None:
-        return FREE_SLOTS
+        return slots
     try:
-        current = _when(appointment)
+        current = parse_slot(appointment)
     except ValueError:
-        return tuple(slot for slot in FREE_SLOTS if slot != appointment)
-    return tuple(slot for slot in FREE_SLOTS if _when(slot) < current)
+        return tuple(slot for slot in slots if slot != appointment)
+    return tuple(slot for slot in slots if parse_slot(slot) < current)
 
 
 def names_a_slot(message: str) -> bool:
@@ -215,7 +217,7 @@ def handle_slot_reply(
     if memory.offered_slots and CONFIRM_QUESTION.search(message.lower()):
         return _nothing_booked_yet(memory, memory.offered_slots)
     if memory.booked_slot:
-        others = tuple(slot for slot in FREE_SLOTS if slot != memory.booked_slot)
+        others = tuple(slot for slot in free_slots() if slot != memory.booked_slot)
         other = match_slot(message, others)
         if other:
             return _confirm_change(memory, application, memory.booked_slot, other)
