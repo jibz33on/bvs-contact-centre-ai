@@ -69,6 +69,7 @@ export function useChat() {
         customer: { id: newId(), from: 'customer', text: result.customerText, at: now },
         reply: { id: newId(), from: 'ai', text: result.reply, at: now },
         chips: result.chips,
+        memory: result.memory,
       })
       result.actions.forEach(dispatch)
     },

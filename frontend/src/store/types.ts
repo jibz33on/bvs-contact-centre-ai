@@ -5,7 +5,8 @@ export type Priority = 'High' | 'Medium' | 'Low'
 export type Channel = 'Chat' | 'Phone' | 'Email' | 'Web upload'
 export type TicketStatus = 'Open' | 'Waiting on customer' | 'Resolved by AI' | 'Resolved'
 export type Escalation = 'raised' | 'supervisor'
-export type Team = 'Visa team' | 'Documents' | 'Appointments' | 'Finance' | 'Front desk'
+/** Tickets go to one of three teams; anything that is not visas or money starts at the Front desk. */
+export type Team = 'Visa team' | 'Front desk' | 'Finance'
 
 /** A customer's application with the organisation (looked up by reference). */
 export interface Application {
@@ -185,7 +186,7 @@ export type CaseAction =
   | { type: 'applicationUpdated'; ref: string; changes: Partial<Application> }
   | { type: 'chatTurn'; customer: ChatMessage; reply: ChatMessage; chips: Chip[]; memory: ChatMemory }
   | { type: 'chatOpened' }
-  | { type: 'chatUpload'; customer: ChatMessage; reply: ChatMessage; chips: Chip[] }
+  | { type: 'chatUpload'; customer: ChatMessage; reply: ChatMessage; chips: Chip[]; memory: ChatMemory }
   | { type: 'documentsReceived'; documents: StoredDocument[] }
   | { type: 'callAdvanced'; step: number }
   | { type: 'callFinished'; ticketId: string }

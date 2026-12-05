@@ -7,7 +7,7 @@ import { clockTime } from '../lib/clock'
 import type { ActivityEvent, CaseAction, CaseState, ChatMessage, ChatState, Ticket } from './types'
 
 /** Bump when CaseState changes shape, so old saved data is ignored. */
-export const STATE_VERSION = 5
+export const STATE_VERSION = 6
 
 const EMPTY_CHAT: ChatState = { messages: [], chips: [], memory: { misunderstood: 0 }, unreadReplies: 0 }
 
@@ -160,7 +160,12 @@ export function caseReducer(state: CaseState, action: CaseAction): CaseState {
     case 'chatUpload':
       return {
         ...state,
-        chat: { ...state.chat, messages: [...state.chat.messages, action.customer, action.reply], chips: action.chips },
+        chat: {
+          ...state.chat,
+          messages: [...state.chat.messages, action.customer, action.reply],
+          chips: action.chips,
+          memory: action.memory,
+        },
       }
 
     case 'documentsReceived': {

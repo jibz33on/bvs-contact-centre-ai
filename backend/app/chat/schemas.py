@@ -28,7 +28,8 @@ CaseIntent = Literal[
     "status", "missing-documents", "reschedule", "complaint", "details", "urgent-travel"
 ]
 Priority = Literal["High", "Medium", "Low"]
-Team = Literal["Visa team", "Documents", "Appointments", "Finance", "Front desk"]
+# Tickets go to one of three teams; anything that is not visas or money starts at the Front desk.
+Team = Literal["Visa team", "Front desk", "Finance"]
 
 
 class CamelModel(BaseModel):

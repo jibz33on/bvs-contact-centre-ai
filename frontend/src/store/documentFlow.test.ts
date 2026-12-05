@@ -38,6 +38,7 @@ function send(state: CaseState, sampleIds: string[]): CaseState {
     customer: { id: newId(), from: 'customer', text: result.customerText, at: '10:05' },
     reply: { id: newId(), from: 'ai', text: result.reply, at: '10:05' },
     chips: result.chips,
+    memory: result.memory,
   })
   return result.actions.reduce(caseReducer, next)
 }
@@ -75,10 +76,10 @@ describe('document loop', () => {
       decision: 'replacement-requested',
       at: '10:10',
       messageId: 'm1',
-      chatNote: 'Our documents team asked for a new passport.',
+      chatNote: 'Our Front desk asked for a new passport.',
     })
 
-    expect(state.chat.messages.at(-1)).toMatchObject({ from: 'system', text: 'Our documents team asked for a new passport.' })
+    expect(state.chat.messages.at(-1)).toMatchObject({ from: 'system', text: 'Our Front desk asked for a new passport.' })
     expect(documentGroups(state, TODAY).find((g) => g.ref === 'BVS-10234')?.summary.label).toBe('Awaiting replacement')
   })
 })

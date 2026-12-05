@@ -27,12 +27,8 @@ def reply_within(priority: Priority) -> str:
 
 
 def _team_for_service(service: str) -> Team:
-    service = service.lower()
-    if "attestation" in service:
-        return "Documents"
-    if "emirates id" in service:
-        return "Front desk"
-    return "Visa team"
+    """Visa services go to the Visa team; everything else (attestation, Emirates ID) to the Front desk."""
+    return "Visa team" if "visa" in service.lower() else "Front desk"
 
 
 def _complaint(text: str, application: Application | None) -> TriageResult:

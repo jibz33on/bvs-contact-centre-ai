@@ -3,7 +3,7 @@
 import type { Application, Priority, Team, Ticket } from '../store/types'
 import { clockTime } from './clock'
 
-export type TriageReason = 'complaint' | 'urgent-travel' | 'human' | 'unsupported-language' | 'not-understood'
+export type TriageReason = 'complaint' | 'urgent-travel' | 'human' | 'unsupported-language' | 'not-understood' | 'document-failed'
 
 export interface TriageInput {
   reason: TriageReason
@@ -84,10 +84,9 @@ export function escalation(ticket: Ticket, now: Date): EscalationResult | null {
   }
 }
 
+/** Visa services go to the Visa team; everything else (attestation, Emirates ID) to the Front desk. */
 export function teamForService(service: string): Team {
-  if (/attestation/i.test(service)) return 'Documents'
-  if (/emirates id/i.test(service)) return 'Front desk'
-  return 'Visa team'
+  return /visa/i.test(service) ? 'Visa team' : 'Front desk'
 }
 
 function triageComplaint({ text, application }: TriageInput): TriageResult {
@@ -165,6 +164,15 @@ export function triage(input: TriageInput): TriageResult {
         rule: 'Not understood twice → Front desk, Low',
         reason: 'The assistant could not understand the request after two tries.',
         nextAction: 'Read the chat and reply',
+      }
+    case 'document-failed':
+      return {
+        category: 'Missing documents',
+        priority: 'Medium',
+        team: 'Front desk',
+        rule: 'Document check failed → Front desk, Medium',
+        reason: `A document sent in the chat did not pass the automatic checks: ${input.text}`,
+        nextAction: 'Ask the customer for a valid document',
       }
   }
 }

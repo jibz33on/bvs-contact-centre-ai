@@ -6,6 +6,7 @@ import { receiveUploads } from './uploads'
 
 const TODAY = new Date('2026-12-03')
 const AISHA: ChatMemory = { name: 'Aisha Khan', ref: 'BVS-10234', misunderstood: 0, ticketId: '1042' }
+const AISHA_NO_TICKET: ChatMemory = { name: 'Aisha Khan', ref: 'BVS-10234', misunderstood: 0 }
 const TICKET_1042: Ticket = { ...SEED_TICKETS[0], id: '1042', customer: 'Aisha Khan', ref: 'BVS-10234', team: 'Visa team', status: 'Open' }
 
 function upload(ids: string[], memory: ChatMemory = AISHA) {
@@ -89,5 +90,30 @@ describe('receiveUploads', () => {
     const events = ofType(upload(['aisha-passport', 'aisha-visa']).actions, 'eventLogged')
 
     expect(events.map((e) => e.event.link)).toEqual(['/staff/documents/id-1', '/staff/documents/id-2'])
+  })
+
+  it('opens a Front desk ticket when a document fails its checks and there is no ticket yet', () => {
+    const result = upload(['aisha-old-passport'], AISHA_NO_TICKET)
+
+    const [created] = ofType(result.actions, 'ticketCreated')
+    expect(created.ticket).toMatchObject({ id: '1043', team: 'Front desk', priority: 'Medium', ref: 'BVS-10234' })
+    expect(created.ticket.rule).toBe('Document check failed → Front desk, Medium')
+    expect(result.memory.ticketId).toBe('1043')
+    expect(ofType(result.actions, 'documentsReceived')[0].documents[0].ticketId).toBe('1043')
+    expect(result.reply).toMatch(/ticket \*\*#1043\*\*/)
+  })
+
+  it('adds a failed check to the existing ticket instead of opening another', () => {
+    const result = upload(['aisha-old-passport'])
+
+    expect(ofType(result.actions, 'ticketCreated')).toEqual([])
+    const [update] = ofType(result.actions, 'ticketUpdated')
+    expect(update.id).toBe('1042')
+    expect(update.changes.timeline?.at(-1)?.text).toMatch(/^Document check failed: Passport/)
+    expect(result.memory.ticketId).toBe('1042')
+  })
+
+  it('opens no ticket when every document passes', () => {
+    expect(ofType(upload(['aisha-passport'], AISHA_NO_TICKET).actions, 'ticketCreated')).toEqual([])
   })
 })

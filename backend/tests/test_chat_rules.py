@@ -99,7 +99,7 @@ def test_faq_weights_phrases_and_keeps_first_entry_on_ties() -> None:
             "High",
             "refund",
         ),
-        ("complaint", "slow", "BVS-10198", "Documents", "Medium", "Reply"),
+        ("complaint", "slow", "BVS-10198", "Front desk", "Medium", "Reply"),
         ("complaint", "late", "BVS-10090", "Front desk", "Medium", "Reply"),
         ("urgent-travel", "I fly Saturday", "BVS-10311", "Visa team", "High", "Call"),
         ("unsupported-language", "مرحبا", "", "Front desk", "Medium", "Arabic"),

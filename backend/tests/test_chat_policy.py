@@ -1,6 +1,7 @@
 """Exercise policy outcomes, private identity state, and the fixture-backed case rules."""
 
 from dataclasses import replace
+from typing import get_args
 
 import pytest
 
@@ -14,8 +15,10 @@ from app.chat.schemas import (
     AppointmentBookedAction,
     EscalateAction,
     RequestUploadAction,
+    Team,
 )
 from app.chat.session_store import SessionMemory
+from app.chat.triage import triage
 from app.chat.understanding import understand_with_rules
 
 pytestmark = pytest.mark.unit
@@ -423,3 +426,23 @@ def test_other_personalized_replies_capitalize_the_first_name(
     _, result = conversation(message, details)
 
     assert result.reply.startswith(opening)
+
+
+def test_only_three_teams_take_tickets() -> None:
+    assert set(get_args(Team)) == {"Visa team", "Front desk", "Finance"}
+
+
+@pytest.mark.parametrize(
+    ("ref", "team"),
+    [
+        ("BVS-10234", "Visa team"),
+        ("BVS-10177", "Front desk"),
+        ("BVS-10198", "Front desk"),
+    ],
+)
+def test_a_complaint_goes_to_the_visa_team_for_visas_and_the_front_desk_otherwise(
+    ref: str, team: str
+) -> None:
+    application = next(app for app in APPLICATIONS if app.ref == ref)
+
+    assert triage("complaint", "this is taking too long", application).team == team

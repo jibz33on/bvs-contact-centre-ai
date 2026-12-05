@@ -225,5 +225,7 @@ function escalationReply(reason: TriageReason, ticket: Ticket, memory: ChatMemor
       return `Sorry, I'm still not sure what you need. I've passed this chat to ${handedTo}, so a person can help. They will reply here ${when}.`
     case 'human':
       return `Of course. I've passed this chat to ${handedTo} with everything you've told me, so you won't need to repeat yourself. A person will reply here ${when}.`
+    case 'document-failed':
+      return `I've passed your documents to ${handedTo}. A person will reply here ${when}.`
   }
 }

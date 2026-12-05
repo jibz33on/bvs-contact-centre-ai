@@ -119,10 +119,10 @@ describe('staff to customer', () => {
   })
 
   it('records a reassignment on the timeline', () => {
-    const state = caseReducer(aisha(), { type: 'ticketReassigned', id: '1042', team: 'Documents', at: '10:06' })
+    const state = caseReducer(aisha(), { type: 'ticketReassigned', id: '1042', team: 'Front desk', at: '10:06' })
     const ticket = findTicket(state, '1042')!.ticket
 
-    expect(ticket.team).toBe('Documents')
-    expect(ticket.timeline.at(-1)?.text).toBe('Reassigned from Visa team to Documents')
+    expect(ticket.team).toBe('Front desk')
+    expect(ticket.timeline.at(-1)?.text).toBe('Reassigned from Visa team to Front desk')
   })
 })

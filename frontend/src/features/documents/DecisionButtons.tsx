@@ -14,8 +14,8 @@ export function DecisionButtons({ item }: { item: AnalysedDocument }) {
     const at = clockTime()
     const chatNote =
       decision === 'approved'
-        ? `Our documents team approved your ${type}.`
-        : `Our documents team asked for a new ${type}: ${outcome.reason.toLowerCase()}. Please send a replacement here.`
+        ? `Our Front desk approved your ${type}.`
+        : `Our Front desk asked for a new ${type}: ${outcome.reason.toLowerCase()}. Please send a replacement here.`
     const verb = decision === 'approved' ? 'approved' : 'asked for a new'
     dispatch({ type: 'documentDecided', id: doc.id, decision, at, messageId: newId(), chatNote })
     dispatch({

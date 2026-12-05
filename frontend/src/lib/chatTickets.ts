@@ -14,6 +14,7 @@ const SUBJECTS: Record<TicketReason, (app?: Application) => string> = {
   'not-understood': () => 'Chat the assistant could not understand',
   'new-enquiry': () => 'New enquiry from chat',
   'case-lookup': () => 'Find an application (no reference)',
+  'document-failed': (app) => `Document check failed${app ? ` for ${app.ref}` : ''}`,
 }
 
 const REPLY_HOURS: Record<Priority, number> = { High: 2, Medium: 4, Low: 8 }
@@ -37,6 +38,9 @@ function replyBody(reason: TicketReason, result: TriageResult, app?: Application
   }
   if (reason === 'complaint') {
     return [`I am sorry about your experience with application ${app?.ref ?? ''}.`, 'I am looking into it and will update you within 24 hours.']
+  }
+  if (reason === 'document-failed') {
+    return ['Thank you for sending your documents.', 'One of them did not pass our checks, so I will tell you exactly what we need to continue.']
   }
   if (reason === 'case-lookup') {
     return ['Thank you for the details you shared in the chat.', 'I have found your application and can help from here.']

@@ -19,6 +19,12 @@ describe('createInitialState', () => {
     expect(state.events).toEqual([])
     expect(state.seenEvents).toBe(0)
   })
+
+  it('only uses the three ticket teams', () => {
+    const teams = new Set(createInitialState().tickets.map((t) => t.team))
+
+    expect([...teams].every((team) => ['Visa team', 'Front desk', 'Finance'].includes(team))).toBe(true)
+  })
 })
 
 describe('caseReducer', () => {

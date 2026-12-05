@@ -21,10 +21,10 @@ describe('triage', () => {
     expect(result.priority).toBe('High')
   })
 
-  it('routes an attestation complaint to the documents team at Medium', () => {
+  it('routes an attestation complaint to the Front desk at Medium', () => {
     const result = triage({ reason: 'complaint', text: 'slow', application: APPLICATIONS['BVS-10198'] })
 
-    expect(result.team).toBe('Documents')
+    expect(result.team).toBe('Front desk')
     expect(result.priority).toBe('Medium')
   })
 
@@ -39,6 +39,12 @@ describe('triage', () => {
 
     expect(result.team).toBe('Front desk')
     expect(result.nextAction).toMatch(/Arabic/)
+  })
+
+  it('sends a failed document check to the Front desk at Medium', () => {
+    const result = triage({ reason: 'document-failed', text: 'Passport expired' })
+
+    expect(result).toMatchObject({ team: 'Front desk', priority: 'Medium', rule: 'Document check failed → Front desk, Medium' })
   })
 
   it('hands a confused chat to the front desk at Low', () => {

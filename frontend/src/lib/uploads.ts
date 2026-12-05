@@ -2,6 +2,7 @@
 // each one, compare them, update the application and ticket, and reply.
 import { CHAT_UPLOADS, SAMPLE_DOCUMENTS } from '../data/sampleDocuments'
 import type { Application, CaseAction, ChatMemory, Chip, StoredDocument, Ticket } from '../store/types'
+import { createChatTicket } from './chatTickets'
 import { checkDocument, type DocumentResult } from './documentChecks'
 import { crossCheck } from './documentSets'
 
@@ -20,6 +21,8 @@ export interface UploadResult {
   reply: string
   chips: Chip[]
   actions: CaseAction[]
+  /** The chat memory after the upload; holds the new ticket when a failed check opened one. */
+  memory: ChatMemory
 }
 
 const PASSPORT_BLOCKER = 'passport copy'
@@ -49,8 +52,12 @@ export function receiveUploads(ctx: UploadContext): UploadResult {
   const { memory, now } = ctx
   const app = memory.ref ? ctx.applications[memory.ref] : undefined
   const customer = memory.name ?? app?.name ?? 'Website visitor'
-  const ticket = ctx.tickets.find((t) => t.id === memory.ticketId)
+  const existing = ctx.tickets.find((t) => t.id === memory.ticketId)
   const samples = ctx.sampleIds.map((id) => SAMPLE_DOCUMENTS[id])
+  const results = samples.map((s) => checkDocument(s.scan, { today: ctx.today, expectedName: app?.name, ref: app?.ref }))
+  const failure = failedCheck(samples.map((s) => s.scan.type), results)
+  const opened = failure && !existing ? openFailedCheckTicket(ctx, failure, customer, app) : undefined
+  const ticket = existing ?? opened?.ticket
 
   const documents: StoredDocument[] = samples.map((s) => ({
     id: ctx.newId(),
@@ -62,7 +69,6 @@ export function receiveUploads(ctx: UploadContext): UploadResult {
     source: 'Chat',
     ticketId: ticket?.id,
   }))
-  const results = samples.map((s) => checkDocument(s.scan, { today: ctx.today, expectedName: app?.name, ref: app?.ref }))
   const isSingle = samples.length === 1
 
   const lines = samples.flatMap((s, i) => summaryLines(s.scan.type, results[i], isSingle))
@@ -81,8 +87,11 @@ export function receiveUploads(ctx: UploadContext): UploadResult {
     actions.push({ type: 'applicationUpdated', ref: app.ref, changes: { blocker: null, status: 'In review · passport received' } })
     if (ticket) actions.push(passportTicketUpdate(ticket, app, now))
   }
+  if (opened) actions.push(...opened.actions)
+  if (failure && existing) actions.push(failedCheckUpdate(existing, failure, now))
 
-  const closing = closingText({ app, ticket, customer, passport, clearsBlocker, results })
+  const ticketNote = opened ? ` I've opened ticket **#${opened.ticket.id}** for our ${opened.ticket.team}, so a person will follow up.` : ''
+  const closing = closingText({ app, ticket, customer, passport, clearsBlocker, results }) + ticketNote
   const ticketChip: Chip[] = ticket ? [{ label: `See ticket #${ticket.id} in the staff console`, to: `/staff/tickets/${ticket.id}` }] : []
   const retry = passport?.outcome.status === 'rejected' ? uploadChips(app?.ref).filter((c) => c.label === 'Passport') : []
 
@@ -91,6 +100,35 @@ export function receiveUploads(ctx: UploadContext): UploadResult {
     reply: [...lines, '', closing].join('\n'),
     chips: [...retry, ...ticketChip],
     actions,
+    memory: opened ? { ...memory, ticketId: opened.ticket.id } : memory,
+  }
+}
+
+/** "Passport: Expired on 11 Jun 2024" for the first document that did not pass, or undefined. */
+function failedCheck(types: string[], results: DocumentResult[]): string | undefined {
+  const index = results.findIndex((r) => r.outcome.status !== 'passed')
+  return index < 0 ? undefined : `${types[index]}: ${results[index].outcome.reason}`
+}
+
+/** A failed check with no ticket yet: a person has to follow it up, so open one for the Front desk. */
+function openFailedCheckTicket(ctx: UploadContext, failure: string, customer: string, app?: Application) {
+  return createChatTicket({
+    reason: 'document-failed',
+    text: failure,
+    customerName: customer,
+    application: app,
+    confidence: null,
+    tickets: ctx.tickets,
+    now: ctx.now,
+    newId: ctx.newId,
+  })
+}
+
+function failedCheckUpdate(ticket: Ticket, failure: string, now: string): CaseAction {
+  return {
+    type: 'ticketUpdated',
+    id: ticket.id,
+    changes: { timeline: [...ticket.timeline, { text: `Document check failed: ${failure}`, at: now }] },
   }
 }
 
@@ -125,7 +163,7 @@ function closingText({ app, ticket, customer, passport, clearsBlocker, results }
     return `This passport **${passport.outcome.reason.toLowerCase()}**, so we can't accept it. Please send a passport that is valid for at least 6 months.`
   }
   if (results.some((r) => r.outcome.status !== 'passed')) {
-    return `Thank you${first}. I've passed this to our documents team to check by hand; they will contact you if anything else is needed.`
+    return `Thank you${first}. I've passed this to our Front desk to check by hand; they will contact you if anything else is needed.`
   }
   if (clearsBlocker) {
     const told = ticket ? ` The ${ticket.team} has been told on ticket **#${ticket.id}**.` : ''

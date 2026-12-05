@@ -2,7 +2,7 @@ import { clockTime, newId } from '../../lib/clock'
 import { useCase } from '../../store/caseContext'
 import type { Team, Ticket } from '../../store/types'
 
-const TEAMS: readonly Team[] = ['Visa team', 'Documents', 'Appointments', 'Finance', 'Front desk']
+const TEAMS: readonly Team[] = ['Visa team', 'Front desk', 'Finance']
 
 export function TicketActions({ ticket }: { ticket: Ticket }) {
   const { dispatch } = useCase()
