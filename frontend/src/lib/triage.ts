@@ -47,7 +47,9 @@ const minutesLate = (dueAt: string, now: Date): number => Math.floor((now.getTim
 export function dueLabel(ticket: Pick<Ticket, 'dueAt'>, now: Date): string {
   if (!ticket.dueAt) return '—'
   const late = (now.getTime() - Date.parse(ticket.dueAt)) / MINUTE_MS
-  return late >= 0 ? `Overdue ${hoursAndMinutes(Math.floor(late))}` : `in ${hoursAndMinutes(Math.ceil(-late))}`
+  if (late >= 0) return `Overdue ${hoursAndMinutes(Math.floor(late))}`
+  // Round down like a countdown, so a deadline set seconds ago still reads "in 2 h".
+  return `in ${hoursAndMinutes(Math.max(1, Math.floor(-late)))}`
 }
 
 export interface EscalationResult {

@@ -71,6 +71,15 @@ describe('dueLabel', () => {
     expect(dueLabel({ dueAt: at(120) }, NOW)).toBe('in 2 h')
   })
 
+  it('rounds the time left down, like a countdown, so a fresh 2 hour deadline reads "in 2 h"', () => {
+    expect(dueLabel({ dueAt: at(120.5) }, NOW)).toBe('in 2 h')
+    expect(dueLabel({ dueAt: at(119.5) }, NOW)).toBe('in 1 h 59 m')
+  })
+
+  it('never says "in 0 m" in the last minute', () => {
+    expect(dueLabel({ dueAt: at(0.5) }, NOW)).toBe('in 1 m')
+  })
+
   it('says how late an overdue ticket is', () => {
     expect(dueLabel({ dueAt: at(-25) }, NOW)).toBe('Overdue 25 m')
     expect(dueLabel({ dueAt: at(-65) }, NOW)).toBe('Overdue 1 h 5 m')
