@@ -5,7 +5,7 @@ import type { Message } from '../../store/types'
 import { Card } from '../../ui/Card'
 import { Icon } from '../../ui/Icon'
 import { PageHeader } from '../../ui/PageHeader'
-import { PriorityPill, StatusPill } from '../../ui/Pill'
+import { EscalationPill, PriorityPill, StatusPill } from '../../ui/Pill'
 import { RichText } from '../../ui/RichText'
 import { CaseDocuments } from './CaseDocuments'
 import { CustomerCard } from './CustomerCard'
@@ -44,6 +44,7 @@ export function TicketPage() {
         actions={
           <>
             <PriorityPill priority={ticket.priority} />
+            <EscalationPill escalation={ticket.escalation} />
             <StatusPill status={ticket.status} />
           </>
         }

@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router'
 import { useCase } from '../../store/caseContext'
 import { filterTickets, TICKET_TABS, type TicketTab } from '../../store/selectors'
+import { useNow } from '../../store/useToday'
 import { Icon } from '../../ui/Icon'
 import { PageHeader } from '../../ui/PageHeader'
 import { TicketTable } from './TicketTable'
@@ -14,6 +15,7 @@ export function TicketsPage() {
   const tab: TicketTab = isTab(tabParam) ? tabParam : 'all'
   const query = params.get('q') ?? ''
   const category = params.get('cat') ?? undefined
+  const now = useNow()
 
   // Keep tab and search in the URL so a filtered view can be shared or reloaded.
   function update(next: { tab?: TicketTab; q?: string; cat?: string }) {
@@ -25,7 +27,7 @@ export function TicketsPage() {
     setParams(search, { replace: true })
   }
 
-  const tickets = filterTickets(state, tab, query, category)
+  const tickets = filterTickets(state, tab, query, category, now)
 
   return (
     <>
@@ -41,7 +43,7 @@ export function TicketsPage() {
               className={t.id === tab ? 'on' : ''}
               onClick={() => update({ tab: t.id })}
             >
-              {t.label} <span className="muted">{filterTickets(state, t.id, '', category).length}</span>
+              {t.label} <span className="muted">{filterTickets(state, t.id, '', category, now).length}</span>
             </button>
           ))}
         </div>

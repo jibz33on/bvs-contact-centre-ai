@@ -1,7 +1,7 @@
 // Turns a triage decision from the chat into a real ticket, plus the activity
 // events staff see. One function, so every hand-off path creates the same thing.
 import type { ActivityEvent, Application, CaseAction, Channel, Message, Priority, Ticket } from '../store/types'
-import { dueText, triage, type TriageReason, type TriageResult } from './triage'
+import { deadlineFor, triage, type TriageReason, type TriageResult } from './triage'
 
 /** Why a ticket was opened: the triage reasons, plus enquiries decided by the backend. */
 export type TicketReason = TriageReason | 'new-enquiry' | 'case-lookup'
@@ -66,11 +66,29 @@ export interface ChatTicketInput {
   conversation?: Message[]
   /** Shown on the ticket only, never in the activity log. */
   contactEmail?: string
+  /** When the ticket is opened; its deadline counts from here. Defaults to now. */
+  createdAt?: Date
 }
 
-function acknowledgement(channel: Channel, app?: Application): string {
-  if (channel === 'Phone') return app ? `SMS acknowledgement sent to ${app.phone}` : 'Acknowledgement given on the call'
-  return 'Acknowledgement shown in the chat'
+/** "aisha@example.com" → "a•••@example.com", so the address is never shown in full. */
+export function maskEmail(email: string): string {
+  const [user, domain] = email.split('@')
+  return user && domain ? `${user[0]}•••@${domain}` : '•••'
+}
+
+/**
+ * The one place the customer is told their case was received. The email is mocked:
+ * only the timeline records it. A real sender (e.g. an n8n webhook) plugs in here later.
+ * Returns the ticket timeline line and the activity log line (which never holds the address).
+ */
+function acknowledgement(channel: Channel, app?: Application, contactEmail?: string): { timeline: string; event: string } {
+  if (channel === 'Phone') {
+    const text = app ? `SMS acknowledgement sent to ${app.phone}` : 'Acknowledgement given on the call'
+    return { timeline: text, event: text }
+  }
+  const email = contactEmail ?? app?.email
+  if (!email) return { timeline: 'Acknowledgement shown in the chat', event: 'Acknowledgement shown in the chat' }
+  return { timeline: `Acknowledgement email sent to ${maskEmail(email)}`, event: 'Acknowledgement email sent' }
 }
 
 export function createChatTicket(input: ChatTicketInput): { ticket: Ticket; actions: CaseAction[] } {
@@ -81,13 +99,12 @@ export function createChatTicket(input: ChatTicketInput): { ticket: Ticket; acti
   const link = `/staff/tickets/${id}`
   const sure = input.confidence === null ? '' : ` · ${Math.round(input.confidence * 100)}%`
   const channel = input.channel ?? 'Chat'
-  const ack = acknowledgement(channel, app)
+  const ack = acknowledgement(channel, app, input.contactEmail)
   const steps = [
     `Ticket #${id} created from ${channel === 'Phone' ? 'a phone call' : 'chat'}`,
     `AI classified: ${result.category.toLowerCase()}${sure}`,
     `Priority ${result.priority}: ${result.rule}`,
     `Routed to ${result.team}`,
-    ack,
   ]
 
   const ticket: Ticket = {
@@ -100,17 +117,17 @@ export function createChatTicket(input: ChatTicketInput): { ticket: Ticket; acti
     priority: result.priority,
     team: result.team,
     status: 'Open',
-    due: dueText(result.priority),
+    dueAt: deadlineFor(result.priority, input.createdAt ?? new Date()),
     nextAction: result.nextAction,
     confidence: input.confidence,
     reason: result.reason,
     rule: result.rule,
     conversation: input.conversation ?? [],
-    timeline: steps.map((text) => ({ text, at: now })),
+    timeline: [...steps, ack.timeline].map((text) => ({ text, at: now })),
     replyBody: replyBody(reason, result, app),
     ...(input.contactEmail ? { contactEmail: input.contactEmail } : {}),
   }
-  const events: CaseAction[] = steps.map(
+  const events: CaseAction[] = [...steps, ack.event].map(
     (text): CaseAction => ({ type: 'eventLogged', event: { id: input.newId(), text, at: now, link } satisfies ActivityEvent }),
   )
   return { ticket, actions: [{ type: 'ticketCreated', ticket }, ...events] }

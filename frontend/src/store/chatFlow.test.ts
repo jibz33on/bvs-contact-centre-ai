@@ -2,6 +2,7 @@
 // the other side sees on the same case.
 import { describe, expect, it } from 'vitest'
 import { respond } from '../lib/assistant'
+import { maskEmail } from '../lib/chatTickets'
 import { caseReducer, createInitialState } from './caseReducer'
 import { allApplications, conversationFor, findTicket, nextOwner } from './selectors'
 import type { CaseState } from './types'
@@ -50,6 +51,35 @@ describe('customer to staff', () => {
     state = send(state, 'Fri 11 Dec, 09:00')
 
     expect(allApplications(state)['BVS-10198'].appointment).toBe('Fri 11 Dec, 09:00')
+  })
+})
+
+describe('acknowledgement', () => {
+  it('records a masked acknowledgement email on the new ticket', () => {
+    const ticket = findTicket(aisha(), '1042')!.ticket
+
+    expect(ticket.timeline.map((t) => t.text)).toContain('Acknowledgement email sent to a•••@example.com')
+  })
+
+  it('keeps the email address out of the activity log', () => {
+    const state = aisha()
+
+    expect(state.events.map((e) => e.text)).toContain('Acknowledgement email sent')
+    expect(state.events.some((e) => e.text.includes('@'))).toBe(false)
+  })
+
+  it('gives the new ticket a real deadline from its priority', () => {
+    const ticket = findTicket(aisha(), '1042')!.ticket
+    const hoursLeft = (Date.parse(ticket.dueAt!) - Date.now()) / 3_600_000
+
+    expect(ticket.priority).toBe('High')
+    expect(hoursLeft).toBeGreaterThan(1.9)
+    expect(hoursLeft).toBeLessThanOrEqual(2)
+  })
+
+  it('masks an email down to its first letter and domain', () => {
+    expect(maskEmail('aisha.khan@example.com')).toBe('a•••@example.com')
+    expect(maskEmail('not-an-email')).toBe('•••')
   })
 })
 

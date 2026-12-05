@@ -6,8 +6,8 @@ import { dashboardMetrics, type Period } from '../../lib/metrics'
 import { useCase } from '../../store/caseContext'
 import { liveActivity } from '../../store/dashboardSelectors'
 import { documentsNeedingReview } from '../../store/documentSelectors'
-import { isOverdue, needsAction } from '../../store/selectors'
-import { useToday } from '../../store/useToday'
+import { isEscalated, isOverdue, needsAction } from '../../store/selectors'
+import { useNow, useToday } from '../../store/useToday'
 import { Card } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
 import { BarList } from './BarList'
@@ -22,12 +22,14 @@ const PERIODS: readonly Period[] = [7, 30]
 export function DashboardPage() {
   const { state } = useCase()
   const today = useToday()
+  const now = useNow()
   const [params, setParams] = useSearchParams()
   const period: Period = params.get('period') === '30' ? 30 : 7
 
   const history = useMemo(() => buildHistory(today), [today])
   const metrics = useMemo(() => dashboardMetrics(history, liveActivity(state, today), period), [history, state, today, period])
-  const overdue = state.tickets.filter(isOverdue).length
+  const overdue = state.tickets.filter((t) => isOverdue(t, now)).length
+  const escalated = state.tickets.filter(isEscalated).length
   const parts = briefing({
     metrics,
     highOpen: state.tickets.filter((t) => needsAction(t) && t.priority === 'High').length,
@@ -51,7 +53,7 @@ export function DashboardPage() {
         }
       />
       <Briefing parts={parts} />
-      <KpiRow metrics={metrics} overdue={overdue} />
+      <KpiRow metrics={metrics} overdue={overdue} escalated={escalated} />
       <div className="dash-grid">
         <RequestsChart metrics={metrics} />
         <Card title="Categories" action={<span className="small muted">Last {period} days · click one for its tickets</span>}>

@@ -24,8 +24,10 @@ describe('ticket rules', () => {
   })
 
   it('recognises an overdue SLA', () => {
-    expect(isOverdue(byId('1038'))).toBe(true)
-    expect(isOverdue(byId('1040'))).toBe(false)
+    const now = new Date()
+    expect(isOverdue(byId('1038'), now)).toBe(true)
+    expect(isOverdue(byId('1040'), now)).toBe(false)
+    expect(isOverdue(byId('1041'), now)).toBe(false)
   })
 })
 

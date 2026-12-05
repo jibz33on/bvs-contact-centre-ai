@@ -10,7 +10,7 @@ export function TopBar() {
   const unseen = unseenCount(state)
 
   function restart() {
-    dispatch({ type: 'reset' })
+    dispatch({ type: 'reset', now: new Date().toISOString() })
     navigate('/')
   }
 

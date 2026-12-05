@@ -91,4 +91,63 @@ describe('caseReducer', () => {
 
     expect(caseReducer(changed, { type: 'reset' })).toEqual(createInitialState())
   })
+
+  it('reset with a time starts the sample deadlines from that time', () => {
+    const now = new Date('2026-12-05T10:00:00Z')
+
+    const state = caseReducer(createInitialState(), { type: 'reset', now: now.toISOString() })
+
+    expect(state).toEqual(createInitialState(now))
+    expect(state.tickets.find((t) => t.id === '1040')?.dueAt).toBe('2026-12-05T12:10:00.000Z')
+  })
+})
+
+describe('overdue escalation', () => {
+  const NOW = new Date('2026-12-05T10:00:00Z')
+  const fresh = () => createInitialState(NOW)
+  const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000).toISOString()
+  const ticket = (state: ReturnType<typeof fresh>, id: string) => state.tickets.find((t) => t.id === id)!
+
+  it('changes nothing while every deadline is still ahead', () => {
+    const before = fresh()
+
+    expect(caseReducer(before, { type: 'overdueChecked', now: later(1) })).toBe(before)
+  })
+
+  it('raises an overdue ticket one level and logs it for staff', () => {
+    const state = caseReducer(fresh(), { type: 'overdueChecked', now: later(135) })
+
+    expect(ticket(state, '1040')).toMatchObject({ priority: 'High', escalation: 'raised', dueAt: later(255) })
+    expect(state.events[0]).toMatchObject({ text: '#1040 escalated: Medium → High', link: '/staff/tickets/1040' })
+  })
+
+  it('does the same work only once when checked twice at the same time', () => {
+    const once = caseReducer(fresh(), { type: 'overdueChecked', now: later(135) })
+
+    expect(caseReducer(once, { type: 'overdueChecked', now: later(135) })).toBe(once)
+  })
+
+  it('simulating 3 hours later moves open deadlines back and escalates what is now overdue', () => {
+    const state = caseReducer(fresh(), { type: 'timeSkipped', hours: 3, now: NOW.toISOString() })
+
+    expect(ticket(state, '1040')).toMatchObject({ priority: 'High', escalation: 'raised' })
+    expect(ticket(state, '1040').timeline.at(-1)?.text).toBe('Escalated automatically: overdue by 50 m · Medium → High')
+  })
+
+  it('a second simulated 3 hours sends the same ticket to the supervisor', () => {
+    const once = caseReducer(fresh(), { type: 'timeSkipped', hours: 3, now: NOW.toISOString() })
+
+    const twice = caseReducer(once, { type: 'timeSkipped', hours: 3, now: NOW.toISOString() })
+
+    expect(ticket(twice, '1040')).toMatchObject({ priority: 'High', escalation: 'supervisor' })
+    expect(twice.events[0].text).toBe('#1040 escalated to supervisor')
+  })
+
+  it('stops the clock once staff have replied', () => {
+    const replied = caseReducer(fresh(), { type: 'replySent', id: '1040', text: 'Hi', at: '10:05', messageId: 'm1' })
+
+    expect(ticket(replied, '1040').dueAt).toBeNull()
+    const skipped = caseReducer(replied, { type: 'timeSkipped', hours: 9, now: NOW.toISOString() })
+    expect(ticket(skipped, '1040')).toEqual(ticket(replied, '1040'))
+  })
 })

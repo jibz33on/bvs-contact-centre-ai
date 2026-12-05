@@ -15,9 +15,14 @@ export const TICKET_TABS: ReadonlyArray<{ id: TicketTab; label: string }> = [
 
 export const needsAction = (ticket: Ticket): boolean => ticket.status === 'Open'
 
-export const isOverdue = (ticket: Ticket): boolean => ticket.due.startsWith('Overdue')
+/** An open ticket past its deadline. Waiting or closed tickets have no running clock. */
+export const isOverdue = (ticket: Ticket, now: Date): boolean =>
+  ticket.status === 'Open' && ticket.dueAt !== null && Date.parse(ticket.dueAt) <= now.getTime()
 
-const TAB_RULES: Record<TicketTab, (ticket: Ticket) => boolean> = {
+/** Tickets the overdue rule has raised or sent to the supervisor, still open. */
+export const isEscalated = (ticket: Ticket): boolean => ticket.status === 'Open' && ticket.escalation !== undefined
+
+const TAB_RULES: Record<TicketTab, (ticket: Ticket, now: Date) => boolean> = {
   all: () => true,
   'needs-action': needsAction,
   high: (t) => t.priority === 'High' && t.status !== 'Resolved',
@@ -32,12 +37,12 @@ export function allApplications(state: CaseState): Record<string, Application> {
   )
 }
 
-export function filterTickets(state: CaseState, tab: TicketTab, query = '', category?: string): Ticket[] {
+export function filterTickets(state: CaseState, tab: TicketTab, query = '', category?: string, now = new Date()): Ticket[] {
   const q = query.trim().toLowerCase()
   const matchesQuery = (t: Ticket) =>
     !q || [t.id, t.ref ?? '', t.subject, t.customer].some((value) => value.toLowerCase().includes(q))
   const matchesCategory = (t: Ticket) => !category || t.category === category
-  return state.tickets.filter((t) => TAB_RULES[tab](t) && matchesQuery(t) && matchesCategory(t))
+  return state.tickets.filter((t) => TAB_RULES[tab](t, now) && matchesQuery(t) && matchesCategory(t))
 }
 
 export function findTicket(state: CaseState, id: string): { ticket: Ticket; application?: Application } | undefined {

@@ -1,9 +1,12 @@
 import { Link } from 'react-router'
+import { dueLabel } from '../../lib/triage'
 import { isOverdue } from '../../store/selectors'
 import type { Ticket } from '../../store/types'
-import { PriorityPill, StatusPill } from '../../ui/Pill'
+import { useNow } from '../../store/useToday'
+import { EscalationPill, PriorityPill, StatusPill } from '../../ui/Pill'
 
 export function TicketTable({ tickets }: { tickets: Ticket[] }) {
+  const now = useNow()
   if (tickets.length === 0) {
     return <p className="empty">No tickets match this view.</p>
   }
@@ -37,13 +40,13 @@ export function TicketTable({ tickets }: { tickets: Ticket[] }) {
               </td>
               <td className="wide-only">{t.category}</td>
               <td>
-                <PriorityPill priority={t.priority} />
+                <PriorityPill priority={t.priority} /> <EscalationPill escalation={t.escalation} />
               </td>
               <td className="wide-only">{t.team}</td>
               <td className="wide-only">
                 <StatusPill status={t.status} />
               </td>
-              <td className={`nowrap ${isOverdue(t) ? 'text-bad' : 'muted'}`}>{t.due}</td>
+              <td className={`nowrap ${isOverdue(t, now) ? 'text-bad' : 'muted'}`}>{dueLabel(t, now)}</td>
             </tr>
           ))}
         </tbody>

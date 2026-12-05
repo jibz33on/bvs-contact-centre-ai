@@ -4,6 +4,7 @@
 export type Priority = 'High' | 'Medium' | 'Low'
 export type Channel = 'Chat' | 'Phone' | 'Email' | 'Web upload'
 export type TicketStatus = 'Open' | 'Waiting on customer' | 'Resolved by AI' | 'Resolved'
+export type Escalation = 'raised' | 'supervisor'
 export type Team = 'Visa team' | 'Documents' | 'Appointments' | 'Finance' | 'Front desk'
 
 /** A customer's application with the organisation (looked up by reference). */
@@ -45,8 +46,10 @@ export interface Ticket {
   priority: Priority
   team: Team
   status: TicketStatus
-  /** Plain-language SLA text, e.g. "in 3 h 10 m" or "Overdue 25 m". */
-  due: string
+  /** When staff must act by (ISO time), or null when the clock is stopped (waiting or closed). */
+  dueAt: string | null
+  /** Set when the overdue rule raised the priority, or sent a High ticket to the supervisor. */
+  escalation?: Escalation
   nextAction: string
   /** How sure the AI was about the category, 0..1, or null when it was a fallback. */
   confidence: number | null
@@ -166,7 +169,12 @@ export interface CaseState {
 }
 
 export type CaseAction =
-  | { type: 'reset' }
+  /** now (ISO) restarts the sample deadlines from that time. */
+  | { type: 'reset'; now?: string }
+  /** Escalate every open ticket that is past its deadline at this time (ISO). */
+  | { type: 'overdueChecked'; now: string }
+  /** Demo only: act as if this many hours have passed, then check for overdue tickets. */
+  | { type: 'timeSkipped'; hours: number; now: string }
   | { type: 'eventLogged'; event: ActivityEvent }
   | { type: 'eventsSeen' }
   | { type: 'ticketCreated'; ticket: Ticket }

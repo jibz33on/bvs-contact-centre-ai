@@ -1,18 +1,21 @@
 // The one place where demo state changes. Pure: same input, same output, no mutation.
 import { SEED_DOCUMENTS } from '../data/documents'
-import { SEED_TICKETS } from '../data/tickets'
+import { SEED_TICKETS, seedTickets } from '../data/tickets'
 import { CALL_SCRIPT } from '../lib/call'
-import type { CaseAction, CaseState, ChatMessage, ChatState, Ticket } from './types'
+import { escalation } from '../lib/triage'
+import { clockTime } from '../lib/clock'
+import type { ActivityEvent, CaseAction, CaseState, ChatMessage, ChatState, Ticket } from './types'
 
 /** Bump when CaseState changes shape, so old saved data is ignored. */
-export const STATE_VERSION = 4
+export const STATE_VERSION = 5
 
 const EMPTY_CHAT: ChatState = { messages: [], chips: [], memory: { misunderstood: 0 }, unreadReplies: 0 }
 
-export function createInitialState(): CaseState {
+/** With `now`, the sample deadlines count from that time; otherwise from page load. */
+export function createInitialState(now?: Date): CaseState {
   return {
     version: STATE_VERSION,
-    tickets: [...SEED_TICKETS],
+    tickets: now ? seedTickets(now) : [...SEED_TICKETS],
     applicationChanges: {},
     chat: EMPTY_CHAT,
     documents: [...SEED_DOCUMENTS],
@@ -41,7 +44,7 @@ function sendReply(state: CaseState, action: Extract<CaseAction, { type: 'replyS
   const updated = updateTicket(state, ticket.id, (t) => ({
     ...t,
     status: 'Waiting on customer',
-    due: 'Replied in time',
+    dueAt: null,
     nextAction: 'Respond to the staff reply',
     conversation: onChat ? t.conversation : [...t.conversation, { from: 'agent', text: action.text }],
     timeline: [...t.timeline, { text: `Reply sent by ${t.team}`, at: action.at }],
@@ -55,7 +58,7 @@ function resolve(state: CaseState, action: Extract<CaseAction, { type: 'ticketRe
   const updated = updateTicket(state, action.id, (t) => ({
     ...t,
     status: 'Resolved',
-    due: '—',
+    dueAt: null,
     nextAction: 'None',
     timeline: [...t.timeline, { text: `Resolved by ${t.team}`, at: action.at }],
   }))
@@ -74,10 +77,42 @@ function decideDocument(state: CaseState, action: Extract<CaseAction, { type: 'd
   return addToChat(updated, { id: action.messageId, from: 'system', text: action.chatNote, at: action.at }, 1)
 }
 
+/** Applies the overdue rule to every ticket at `now`. Returns the same state when nothing is overdue. */
+function checkOverdue(state: CaseState, now: Date): CaseState {
+  const results = state.tickets.map((ticket) => ({ ticket, result: escalation(ticket, now) }))
+  const escalated = results.filter(({ result }) => result !== null)
+  if (escalated.length === 0) return state
+  const at = clockTime(now)
+  const events: ActivityEvent[] = escalated.map(({ ticket, result }) => ({
+    id: `escalated-${ticket.id}-${ticket.dueAt}`,
+    text: result!.event,
+    at,
+    link: `/staff/tickets/${ticket.id}`,
+  }))
+  return {
+    ...state,
+    tickets: results.map(({ ticket, result }) => (result ? { ...ticket, ...result.changes } : ticket)),
+    events: [...events, ...state.events],
+  }
+}
+
+/** Demo only: moves every open deadline back by `hours`, as if that much time had passed. */
+function skipTime(state: CaseState, hours: number, now: Date): CaseState {
+  const shift = (dueAt: string) => new Date(Date.parse(dueAt) - hours * 3_600_000).toISOString()
+  const tickets = state.tickets.map((t) => (t.status === 'Open' && t.dueAt ? { ...t, dueAt: shift(t.dueAt) } : t))
+  return checkOverdue({ ...state, tickets }, now)
+}
+
 export function caseReducer(state: CaseState, action: CaseAction): CaseState {
   switch (action.type) {
     case 'reset':
-      return createInitialState()
+      return createInitialState(action.now ? new Date(action.now) : undefined)
+
+    case 'overdueChecked':
+      return checkOverdue(state, new Date(action.now))
+
+    case 'timeSkipped':
+      return skipTime(state, action.hours, new Date(action.now))
 
     case 'eventLogged':
       return { ...state, events: [action.event, ...state.events] }

@@ -9,7 +9,14 @@ function hoursAndMinutes(minutes: number): string {
   return h ? `${h} h ${m} m` : `${m} m`
 }
 
-export function KpiRow({ metrics, overdue }: { metrics: DashboardMetrics; overdue: number }) {
+interface KpiRowProps {
+  metrics: DashboardMetrics
+  overdue: number
+  /** Open tickets the overdue rule raised or sent to the supervisor. */
+  escalated: number
+}
+
+export function KpiRow({ metrics, overdue, escalated }: KpiRowProps) {
   const { totals, response } = metrics
   const aiShare = Math.round((metrics.resolvedByAi / totals.requests) * 100)
   return (
@@ -29,7 +36,9 @@ export function KpiRow({ metrics, overdue }: { metrics: DashboardMetrics; overdu
       <Link className="kpi" to="/staff/tickets?tab=overdue">
         <span className="muted">Escalated to staff</span>
         <b>{fmt(metrics.escalated)}</b>
-        <span className={`small ${overdue ? 'text-bad' : 'muted'}`}>{overdue} overdue right now →</span>
+        <span className={`small ${overdue || escalated ? 'text-bad' : 'muted'}`}>
+          {overdue} overdue · {escalated} escalated right now →
+        </span>
       </Link>
       <div className="kpi">
         <span className="muted">Average first response</span>

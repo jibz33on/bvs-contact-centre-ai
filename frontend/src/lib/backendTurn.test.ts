@@ -163,9 +163,10 @@ it('clears an old ticket when the backend starts a new session', () => {
   expect(next.memory.ticketId).toBeUndefined()
 })
 
-it('does not claim that creating a chat ticket sent an email', () => {
+it('records the (mocked) acknowledgement email only with the address masked', () => {
   const turn = backendTurn({ ...base, response: reply({ actions: [ESCALATE] }) })
   const created = turn.actions.find(a => a.type === 'ticketCreated')
   if (!created || created.type !== 'ticketCreated') throw new Error('Missing ticket')
-  expect(created.ticket.timeline.some(event => /email sent/i.test(event.text))).toBe(false)
+  const acknowledgement = created.ticket.timeline.find(event => /email sent/i.test(event.text))
+  expect(acknowledgement?.text).toMatch(/^Acknowledgement email sent to \w•••@/)
 })
