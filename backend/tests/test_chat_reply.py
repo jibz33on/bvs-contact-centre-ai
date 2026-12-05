@@ -162,22 +162,28 @@ def test_nova_failure_still_answers_with_the_template(error: Exception) -> None:
 
 
 @pytest.mark.unit
-def test_escalation_reply_must_keep_the_team_and_reply_time() -> None:
+def test_escalation_reply_must_keep_the_team_and_leave_the_reply_time_to_the_contact_line() -> (
+    None
+):
     complaint = "Aisha Khan, BVS-10234. My visa is 2 weeks late, this is unacceptable!"
     warm = (
         "I completely understand your frustration, Aisha. Your residence visa is **in review**, but "
         "it has been on hold for 14 days because we're still missing your passport copy. "
-        "I've flagged "
-        "this as high priority with our Visa team, and someone will reply within 2 hours."
+        "I've flagged this as high priority with our Visa team."
     )
     no_team = warm.replace("our Visa team", "the right people")
+    repeats_time = f"{warm} Someone will reply within 2 hours."
 
     good = send(make_service(FakeReplyClient(warm)), complaint)
     bad = send(make_service(FakeReplyClient(no_team)), complaint)
+    twice = send(make_service(FakeReplyClient(repeats_time)), complaint)
 
     assert good.meta.source == "nova"
     assert [a.type for a in good.actions] == ["escalate", "requestUpload"]
-    assert bad.meta.source == "template"
+    assert bad.meta.source == "template" and twice.meta.source == "template"
+    contact = "A person will contact you within 2 hours at a•••@example.com."
+    assert good.reply.endswith(f"\n\n{contact}") and bad.reply.endswith(contact)
+    assert good.reply.count("within 2 hours") == 1
 
 
 @pytest.mark.unit

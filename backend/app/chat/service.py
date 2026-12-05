@@ -163,7 +163,7 @@ def _response(session_id: str, result: PolicyResult, is_new: bool) -> ChatRespon
     memory = result.memory
     return ChatResponse(
         session_id=UUID(session_id),
-        reply=result.reply,
+        reply=f"{result.reply}\n\n{result.footer}" if result.footer else result.reply,
         understood=result.understood,
         memory=MemoryOut(
             name=memory.name,

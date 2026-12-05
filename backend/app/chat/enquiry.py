@@ -12,10 +12,11 @@ import re
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from app.chat import templates
 from app.chat.edge_cases import EMAIL, REF, short_reply
 from app.chat.identity import NO_REFERENCE, plain_name
 from app.chat.policy_result import PolicyResult, Turn
-from app.chat.schemas import Chip, Understood
+from app.chat.schemas import Chip, ContactEmailAction, Understood
 from app.chat.session_store import EnquiryState, SessionMemory
 from app.chat.triage import TriageResult, reply_within
 from app.chat.understanding import Understanding
@@ -430,7 +431,7 @@ def _ask_email_again(memory: SessionMemory, state: EnquiryState) -> PolicyResult
     return _turn(memory, state).answer(
         "enquiry_email",
         "That doesn't look like an email address. Could you check it? If you'd rather "
-        "not share one, just say so and our team will reply here in the chat.",
+        "not share one, just say so.",
         {"prompt": "contact email"},
     )
 
@@ -476,10 +477,36 @@ def opened(name: str | None, result: TriageResult, has_email: bool) -> str:
         )
     else:
         head = (
-            f"No problem. I've opened an enquiry with our {result.team}, and they'll "
-            f"reply here in the chat {when}."
+            f"No problem. I've opened an enquiry with our {result.team}. If you contact "
+            "us again, just mention your ticket number, shown at the top of this chat."
         )
     return (
         f"{head} In the meantime, I'm happy to help with anything else, like fees, "
         "documents or opening hours."
     )
+
+
+def answer_contact_question(
+    message: str, understanding: Understanding, memory: SessionMemory
+) -> PolicyResult | SessionMemory:
+    """The reply to "What's the best email to reach you on?" after a ticket opened.
+
+    An email goes on the ticket; "no thanks" is fine; anything else is a new message
+    for the normal policy, so the customer is never stuck on the question."""
+    if not memory.awaiting_contact_email or memory.escalation is None:
+        return memory
+    memory = replace(memory, awaiting_contact_email=False)
+    priority = memory.escalation.priority
+    facts = {"team": memory.escalation.team}
+    turn = Turn(Understood(intent="details", label="Customer details"), memory)
+    email = EMAIL.search(message)
+    if email:
+        return turn.answer(
+            "contact_email",
+            templates.contact_thanks(priority, email[0]),
+            facts,
+            actions=(ContactEmailAction(email=email[0]),),
+        )
+    if _declines_email(message, understanding):
+        return turn.answer("contact_email", templates.NO_CONTACT_EMAIL, facts)
+    return memory

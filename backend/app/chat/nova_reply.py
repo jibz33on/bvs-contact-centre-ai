@@ -37,6 +37,7 @@ NOT_SURE = (
 FIXED_OUTCOMES = frozenset(
     {
         "sensitive_number",
+        "contact_email",
         "small_talk",
         "introduction",
         "clarify",

@@ -184,7 +184,9 @@ def test_declining_to_share_an_email_still_opens_the_enquiry() -> None:
 
     ticket = escalation(declined)
     assert ticket.reason == "case-lookup" and ticket.contact_email is None
-    assert "here in the chat" in declined.reply
+    assert (
+        "ticket number" in declined.reply and "here in the chat" not in declined.reply
+    )
 
 
 def test_an_invalid_email_is_asked_for_again_without_a_ticket() -> None:

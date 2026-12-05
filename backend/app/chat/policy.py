@@ -29,6 +29,12 @@ from app.knowledge.faq import match_faq
 
 __all__ = ["FREE_SLOTS", "PolicyResult", "decide"]
 CASE_INTENTS = get_args(CaseIntent)
+# Ticket replies that end with how a person will contact the customer. The others already
+# say it: an Arabic speaker continues this chat, an urgent caller without a name is asked
+# for one, and an enquiry has just asked for an email.
+CONTACT_LINE_REASONS = frozenset(
+    {"complaint", "urgent-travel", "human", "new-enquiry", "not-understood"}
+)
 
 
 def decide(
@@ -38,6 +44,10 @@ def decide(
     repository: ApplicationRepository,
 ) -> PolicyResult:
     understanding = _person_first(message, understanding, memory)
+    contact = enquiry.answer_contact_question(message, understanding, memory)
+    if isinstance(contact, PolicyResult):
+        return contact
+    memory = contact
     if edge_cases.has_malformed_reference(message):
         return _malformed_reference(message, understanding, memory, repository)
     booking = handle_slot_reply(message, understanding, memory, repository)
@@ -395,9 +405,23 @@ def _escalate(
         if reason == "case-lookup"
         else templates.escalation(reason, result, turn.memory.name, application)
     )
-    return replace(turn, memory=replace(turn.memory, escalation=escalation)).answer(
+    says_how_to_contact = reason in CONTACT_LINE_REASONS and not is_anonymous_urgent
+    if says_how_to_contact:
+        # The contact line states the reply time; the AI must not say it a second time.
+        del facts["reply_within"]
+    email = application.email if application else None
+    footer = (
+        templates.contact_line(result.priority, email) if says_how_to_contact else ""
+    )
+    memory = replace(
+        turn.memory,
+        escalation=escalation,
+        awaiting_contact_email=says_how_to_contact and email is None,
+    )
+    result = replace(turn, memory=memory).answer(
         "escalated",
         reply,
         facts,
         actions=(action, *_upload(application)),
     )
+    return replace(result, footer=footer)

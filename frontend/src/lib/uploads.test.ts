@@ -113,6 +113,10 @@ describe('receiveUploads', () => {
     expect(result.memory.ticketId).toBe('1042')
   })
 
+  it('never links the customer to the staff console', () => {
+    expect(upload(['aisha-passport']).chips.some((c) => c.to?.startsWith('/staff'))).toBe(false)
+  })
+
   it('opens no ticket when every document passes', () => {
     expect(ofType(upload(['aisha-passport'], AISHA_NO_TICKET).actions, 'ticketCreated')).toEqual([])
   })

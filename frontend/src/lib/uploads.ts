@@ -92,13 +92,12 @@ export function receiveUploads(ctx: UploadContext): UploadResult {
 
   const ticketNote = opened ? ` I've opened ticket **#${opened.ticket.id}** for our ${opened.ticket.team}, so a person will follow up.` : ''
   const closing = closingText({ app, ticket, customer, passport, clearsBlocker, results }) + ticketNote
-  const ticketChip: Chip[] = ticket ? [{ label: `See ticket #${ticket.id} in the staff console`, to: `/staff/tickets/${ticket.id}` }] : []
   const retry = passport?.outcome.status === 'rejected' ? uploadChips(app?.ref).filter((c) => c.label === 'Passport') : []
 
   return {
     customerText: `Sent ${samples.map((s) => s.fileName).join(', ')}`,
     reply: [...lines, '', closing].join('\n'),
-    chips: [...retry, ...ticketChip],
+    chips: retry,
     actions,
     memory: opened ? { ...memory, ticketId: opened.ticket.id } : memory,
   }

@@ -38,6 +38,7 @@ Outcome = Literal[
     "sensitive_number",
     "new_enquiry",
     "new_enquiry_declined",
+    "contact_email",
 ]
 
 
@@ -50,6 +51,9 @@ class PolicyResult:
     actions: tuple[ChatAction, ...]
     outcome: Outcome
     facts: Mapping[str, str]
+    # A last sentence sent exactly as written, after any AI wording (e.g. how a person
+    # will contact the customer about their ticket).
+    footer: str = ""
     understood_by: Literal["nova", "rules"] = "rules"
     # How the wording was produced (Stage 4). The decision and facts never change.
     reply_source: Literal["nova", "template"] = "template"

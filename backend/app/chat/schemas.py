@@ -95,6 +95,13 @@ class EscalateAction(CamelModel):
     contact_email: str | None = None
 
 
+class ContactEmailAction(CamelModel):
+    """The customer gave an email after a ticket was opened: put it on that ticket."""
+
+    type: Literal["contactEmail"] = "contactEmail"
+    email: str
+
+
 class AppointmentBookedAction(CamelModel):
     type: Literal["appointmentBooked"] = "appointmentBooked"
     ref: str
@@ -108,7 +115,7 @@ class RequestUploadAction(CamelModel):
 
 
 ChatAction = Annotated[
-    EscalateAction | AppointmentBookedAction | RequestUploadAction,
+    EscalateAction | AppointmentBookedAction | RequestUploadAction | ContactEmailAction,
     Field(discriminator="type"),
 ]
 

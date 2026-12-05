@@ -4,7 +4,7 @@
 import type { Application, CaseAction, ChatMemory, Chip, Ticket } from '../store/types'
 import type { Turn } from './assistant'
 import type { BackendAction, ChatFailure, ChatReply } from './chatApi'
-import { createChatTicket } from './chatTickets'
+import { createChatTicket, maskEmail } from './chatTickets'
 import { blockerUploadChip } from './uploads'
 
 export interface BackendTurnContext {
@@ -60,7 +60,17 @@ function ticketFrom(escalation: Escalation, ctx: BackendTurnContext, memory: Cha
   })
 }
 
-const ticketChip = (ticket: Ticket): Chip => ({ label: `See ticket #${ticket.id} in the staff console`, to: `/staff/tickets/${ticket.id}` })
+/** The email the customer gave after the ticket opened, recorded on that ticket. */
+function contactEmailUpdate(ticket: Ticket, email: string, now: string): CaseAction {
+  return {
+    type: 'ticketUpdated',
+    id: ticket.id,
+    changes: {
+      contactEmail: email,
+      timeline: [...ticket.timeline, { text: `Acknowledgement email sent to ${maskEmail(email)}`, at: now }],
+    },
+  }
+}
 
 export function backendTurn(ctx: BackendTurnContext): Turn {
   const { response } = ctx
@@ -74,7 +84,9 @@ export function backendTurn(ctx: BackendTurnContext): Turn {
       const created = ticketFrom(action, ctx, memory)
       actions.push(...created.actions)
       memory = { ...memory, ticketId: created.ticket.id }
-      after.push(ticketChip(created.ticket))
+    } else if (action.type === 'contactEmail') {
+      const ticket = ctx.tickets.find((t) => t.id === memory.ticketId)
+      if (ticket) actions.push(contactEmailUpdate(ticket, action.email, ctx.now))
     } else if (action.type === 'appointmentBooked') {
       actions.push(
         { type: 'applicationUpdated', ref: action.ref, changes: { appointment: action.slot } },
@@ -85,8 +97,6 @@ export function backendTurn(ctx: BackendTurnContext): Turn {
     }
   }
 
-  const existingTicket = ctx.tickets.find(ticket => ticket.id === memory.ticketId)
-  if (!after.length && existingTicket) after.push(ticketChip(existingTicket))
   return {
     understood: understoodLine(response.understood),
     reply: response.reply,

@@ -65,6 +65,8 @@ class SessionMemory:
     booked_slot: str | None = None
     # A different slot the customer asked for after booking, waiting for a yes or no.
     slot_change: str | None = None
+    # A ticket was just opened and the chat asked for an email to reach the customer.
+    awaiting_contact_email: bool = False
 
 
 @dataclass(frozen=True)

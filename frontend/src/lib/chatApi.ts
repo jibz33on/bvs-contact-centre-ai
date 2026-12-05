@@ -36,6 +36,8 @@ export type BackendAction =
     }
   | { type: 'appointmentBooked'; ref: string; slot: string }
   | { type: 'requestUpload'; ref: string; document: string }
+  /** The customer gave an email after a ticket was opened: put it on that ticket. */
+  | { type: 'contactEmail'; email: string }
 
 export interface ChatReply {
   sessionId: string

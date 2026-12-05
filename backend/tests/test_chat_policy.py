@@ -202,7 +202,7 @@ def test_long_delay_escalates_and_follow_up_does_not_emit_a_second_action() -> N
     assert action.rule == "Complaint + delay over 10 days → High"
     assert upload == RequestUploadAction(ref="BVS-10234", document="passport copy")
     assert all(
-        part in first.reply
+        part in f"{first.reply} {first.footer}"
         for part in ("I'm sorry", "14 days", "passport copy", "within 2 hours")
     )
     assert first.memory.escalation is not None
@@ -517,3 +517,56 @@ def test_the_last_tries_and_the_goodbye_are_sent_word_for_word() -> None:
     *_, closed = conversation("asdf", "qwerty", "zxcvb")
 
     assert all(is_fixed(result) for result in (rephrase, options, closed))
+
+
+def test_a_ticket_for_a_known_customer_says_how_they_will_be_contacted() -> None:
+    (complaint,) = conversation(AISHA_CASE)
+
+    assert complaint.footer == (
+        "A person will contact you within 2 hours at a•••@example.com."
+    )
+    assert not complaint.memory.awaiting_contact_email
+
+
+def test_a_ticket_without_an_email_asks_for_one() -> None:
+    (handoff,) = conversation("I want to talk to a person")
+
+    assert handoff.footer == (
+        "A person will contact you within 4 hours. What's the best email to reach you on?"
+    )
+    assert handoff.memory.awaiting_contact_email
+
+
+def test_an_email_after_the_question_goes_on_the_ticket() -> None:
+    _, thanks = conversation("I want to talk to a person", "it's sam.lee@example.com")
+
+    assert thanks.reply == (
+        "Thanks. A person will contact you within 4 hours at s•••@example.com."
+    )
+    assert [(a.type, getattr(a, "email", None)) for a in thanks.actions] == [
+        ("contactEmail", "sam.lee@example.com")
+    ]
+    assert not thanks.memory.awaiting_contact_email
+
+
+def test_no_email_is_fine_and_the_ticket_number_is_the_way_back() -> None:
+    _, declined = conversation("I want to talk to a person", "no thanks")
+
+    assert declined.reply == templates.NO_CONTACT_EMAIL
+    assert not declined.actions and not declined.memory.awaiting_contact_email
+
+
+def test_another_question_instead_of_an_email_is_simply_answered() -> None:
+    _, answered = conversation(
+        "I want to talk to a person", "How much does a visit visa cost?"
+    )
+
+    assert answered.outcome == "faq_answer"
+    assert not answered.memory.awaiting_contact_email
+
+
+def test_the_reply_time_is_said_once_in_the_contact_line_not_by_the_ai() -> None:
+    (handoff,) = conversation("I want to talk to a person")
+
+    assert "reply_within" not in handoff.facts
+    assert "within 4 hours" in handoff.footer and "within" not in handoff.reply

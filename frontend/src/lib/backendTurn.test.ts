@@ -68,7 +68,7 @@ describe('backendTurn', () => {
     })
     const id = created?.type === 'ticketCreated' ? created.ticket.id : ''
     expect(turn.memory.ticketId).toBe(id)
-    expect(turn.chips).toContainEqual({ label: `See ticket #${id} in the staff console`, to: `/staff/tickets/${id}` })
+    expect(turn.chips.some((c) => c.to?.startsWith('/staff'))).toBe(false)
   })
 
   it('creates a Front desk ticket for a new enquiry', () => {
@@ -149,13 +149,36 @@ describe('offlineTurn', () => {
   })
 })
 
-it('keeps the existing ticket link without creating another ticket', () => {
+it('keeps the existing ticket without creating another, and never links the customer to the staff console', () => {
   const first = backendTurn({ ...base, response: reply({ actions: [ESCALATE] }) })
   const created = first.actions.find(a => a.type === 'ticketCreated')
   if (!created || created.type !== 'ticketCreated') throw new Error('Missing ticket')
   const next = backendTurn({ ...base, memory: first.memory, tickets: [created.ticket], response: reply({ meta: { ...reply().meta, newSession: false } }) })
-  expect(next.chips.some(c => c.to === `/staff/tickets/${created.ticket.id}`)).toBe(true)
+  expect(next.memory.ticketId).toBe(created.ticket.id)
+  expect(next.chips.some(c => c.to?.startsWith('/staff'))).toBe(false)
   expect(next.actions).toEqual([])
+})
+
+it('puts an email the customer gives after the ticket onto that ticket, masked in the timeline', () => {
+  const human = { ...ESCALATE, reason: 'human' as const, team: 'Front desk' as const, priority: 'Medium' as const }
+  const anonymous = { misunderstood: 0 } as ChatMemory
+  const anonymousReply = { name: null, ref: null, pending: null, offeredSlots: [] }
+  const first = backendTurn({ ...base, memory: anonymous, response: reply({ memory: anonymousReply, actions: [human] }) })
+  const created = first.actions.find(a => a.type === 'ticketCreated')
+  if (!created || created.type !== 'ticketCreated') throw new Error('Missing ticket')
+
+  const next = backendTurn({
+    ...base,
+    memory: first.memory,
+    tickets: [created.ticket],
+    response: reply({ memory: anonymousReply, actions: [{ type: 'contactEmail', email: 'sam.lee@example.com' }], meta: { ...reply().meta, newSession: false } }),
+  })
+
+  const updated = next.actions.find(a => a.type === 'ticketUpdated')
+  if (!updated || updated.type !== 'ticketUpdated') throw new Error('Missing update')
+  expect(updated.id).toBe(created.ticket.id)
+  expect(updated.changes.contactEmail).toBe('sam.lee@example.com')
+  expect(updated.changes.timeline?.at(-1)?.text).toBe('Acknowledgement email sent to s•••@example.com')
 })
 
 it('clears an old ticket when the backend starts a new session', () => {

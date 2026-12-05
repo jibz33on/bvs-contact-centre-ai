@@ -1,7 +1,7 @@
 """Customer-facing wording for the deterministic chat policy."""
 
 from app.cases.applications import Application
-from app.chat.schemas import Chip, EscalationReason
+from app.chat.schemas import Chip, EscalationReason, Priority
 from app.chat.session_store import Escalation
 from app.chat.triage import TriageResult, reply_within
 from app.knowledge.faq import FaqEntry
@@ -195,20 +195,15 @@ def _complaint(
     result: TriageResult, first: str, application: Application | None
 ) -> str:
     handed_to = f"our {result.team}"
-    when = reply_within(result.priority)
     if application and application.blocker and application.days_open:
         return (
             f"I'm sorry for the delay{first}. Your {application.service.lower()} is "
             f"**{application.status}**, but it has been on hold for {application.days_open} "
             f"days because we're missing your **{application.blocker}**.\n\n"
-            f"I've passed this to {handed_to} ({result.priority.lower()} priority). A person will "
-            f"reply {when}. "
+            f"I've passed this to {handed_to} ({result.priority.lower()} priority). "
             f"You can send the {application.blocker} here now."
         )
-    return (
-        f"I'm sorry about this{first}. I've passed your complaint to {handed_to}. "
-        f"A person will reply {when}."
-    )
+    return f"I'm sorry about this{first}. I've passed your complaint to {handed_to}."
 
 
 def escalation(
@@ -230,10 +225,14 @@ def escalation(
                 if application
                 else ""
             )
-            prompt = f" {ASK_NAME}" if application is None else ""
+            if application is None:
+                return (
+                    f"I understand this is urgent{first}. I've flagged it to {handed_to} "
+                    f"(high priority), and someone will call you {when}. {ASK_NAME}"
+                )
             return (
-                f"I understand this is urgent{first}.{status_line} I've flagged it to {handed_to} "
-                f"(high priority), and someone will call you {when}.{prompt}"
+                f"I understand this is urgent{first}.{status_line} I've flagged it to "
+                f"{handed_to} (high priority)."
             )
         case "unsupported-language":
             return (
@@ -244,14 +243,41 @@ def escalation(
         case "not-understood":
             return (
                 f"Sorry, I still couldn't understand. I've passed this chat to {handed_to}, "
-                f"so a person can help. They will reply here {when}."
+                "so a person can help."
             )
         case "case-lookup":
             return f"I've opened an enquiry with {handed_to}. A person will reply here {when}."
         case "new-enquiry":
-            return f"Of course. I've passed your enquiry to {handed_to}. A person will reply here {when}."
+            return f"Of course. I've passed your enquiry to {handed_to}."
         case "human":
             return (
                 f"Of course. I've passed this chat to {handed_to} with everything you've told me, "
-                f"so you won't need to repeat yourself. A person will reply here {when}."
+                "so you won't need to repeat yourself."
             )
+
+
+# How the customer is contacted after a ticket. Staff reach out by email only, so nobody
+# has to watch the chat around the clock; without an email, the ticket number is the way back.
+ASK_CONTACT_EMAIL = "What's the best email to reach you on?"
+NO_CONTACT_EMAIL = (
+    "No problem. If you contact us again, just mention your ticket number, "
+    "shown at the top of this chat."
+)
+
+
+def mask_email(email: str) -> str:
+    """aisha@example.com -> a•••@example.com, so the full address is never repeated."""
+    user, _, domain = email.partition("@")
+    return f"{user[0]}•••@{domain}" if user and domain else "•••"
+
+
+def contact_line(priority: Priority, email: str | None) -> str:
+    """The last sentence of a ticket reply: when and how a person will be in touch."""
+    when = reply_within(priority)
+    if email:
+        return f"A person will contact you {when} at {mask_email(email)}."
+    return f"A person will contact you {when}. {ASK_CONTACT_EMAIL}"
+
+
+def contact_thanks(priority: Priority, email: str) -> str:
+    return f"Thanks. A person will contact you {reply_within(priority)} at {mask_email(email)}."
