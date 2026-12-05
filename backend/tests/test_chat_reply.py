@@ -99,7 +99,7 @@ def test_nova_reply_is_used_when_it_keeps_every_fact() -> None:
 def test_without_a_responder_the_template_reply_is_unchanged() -> None:
     response = send(make_service(None), AISHA)
 
-    assert "**BVS-10234** is **In review**" in response.reply
+    assert "**BVS-10234** is **in review**" in response.reply
     assert response.meta.source == "template"
     assert response.meta.fallback is False
 
@@ -137,7 +137,7 @@ def test_a_reply_that_changes_the_facts_falls_back_to_the_template(
 ) -> None:
     response = send(make_service(FakeReplyClient(bad_reply)), AISHA)
 
-    assert "**BVS-10234** is **In review**" in response.reply
+    assert "**BVS-10234** is **in review**" in response.reply
     assert response.meta.source == "template"
     assert response.meta.fallback is True
 
@@ -156,7 +156,7 @@ def test_nova_failure_still_answers_with_the_template(error: Exception) -> None:
     response = send(make_service(client), AISHA)
 
     assert client.calls == 1
-    assert "**BVS-10234** is **In review**" in response.reply
+    assert "**BVS-10234** is **in review**" in response.reply
     assert response.meta.source == "template"
     assert response.meta.fallback is True
 
@@ -198,7 +198,7 @@ def test_nova_is_given_the_decision_draft_mood_and_voice_guide() -> None:
     assert "Decision: status_answer" in system
     assert "Customer first name: Aisha" in system
     assert "frustrated" in system
-    assert "**BVS-10234** is **In review**" in system  # the draft to reword
+    assert "**BVS-10234** is **in review**" in system  # the draft to reword
     assert request["messages"][-1]["role"] == "user"
     assert "What's my status?!" in request["messages"][-1]["content"][-1]["text"]
 
@@ -367,7 +367,7 @@ def test_reference_checks_allow_the_verified_ref_and_ignore_the_format_example()
 
 
 STATUS_DRAFT = (
-    "Thanks, Aisha. Your residence visa application **BVS-10234** is **In review**, "
+    "Thanks, Aisha. Your residence visa application **BVS-10234** is **in review**, "
     "but it is waiting for your **passport copy**."
 )
 STATUS_FACTS = {
@@ -489,7 +489,7 @@ def test_new_enquiry_reply_that_drops_the_front_desk_offer_falls_back() -> None:
 
 
 APPROVED_DRAFT = (
-    "Thanks, Omar. Your visit visa application **BVS-10102** is **Approved**. "
+    "Thanks, Omar. Your visit visa application **BVS-10102** is **approved**. "
     "The visa will be emailed within 24 hours."
 )
 APPROVED_FACTS = {"ref": "BVS-10102", "service": "Visit visa", "status": "Approved"}

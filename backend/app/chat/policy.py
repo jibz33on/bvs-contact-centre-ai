@@ -4,14 +4,12 @@ from dataclasses import replace
 from typing import cast, get_args
 
 from app.cases.applications import Application, ApplicationRepository
-from app.chat import conversation, edge_cases, enquiry, templates
+from app.chat import conversation, edge_cases, enquiry, lookup, templates, third_party
 from app.chat.enquiry import OpenEnquiry
 from app.chat.identity import (
     Identity,
     IdentityProblem,
-    lookup_name,
     name_beside_bad_reference,
-    plain_name,
     resolve_identity,
 )
 from app.chat.policy_result import PolicyResult, Turn
@@ -24,10 +22,10 @@ from app.chat.schemas import (
     Understood,
 )
 from app.chat.session_store import ApplicationLookup, Escalation, SessionMemory
-from app.chat.slots import FREE_SLOTS, handle_slot_reply
+from app.chat.slots import FREE_SLOTS, earlier_slots, handle_slot_reply
 from app.chat.triage import reply_within, triage
 from app.chat.understanding import INTENT_LABELS, Understanding
-from app.knowledge.faq import match_faq
+from app.knowledge.faq import match_faqs
 
 __all__ = ["FREE_SLOTS", "PolicyResult", "decide"]
 CASE_INTENTS = get_args(CaseIntent)
@@ -39,16 +37,6 @@ CONTACT_LINE_REASONS = frozenset(
 )
 
 
-LOOKUP_EMAIL = "What's the email you applied with?"
-LOOKUP_NOT_FOUND = (
-    "I couldn't find an application with that name and email. It may be under a "
-    "different email address. Would you like to try another one, or shall I pass "
-    "this to our team to find it for you?"
-)
-TRY_ANOTHER_EMAIL = "Try another email"
-PASS_TO_TEAM = "Pass it to the team"
-
-
 def decide(
     message: str,
     understanding: Understanding,
@@ -56,6 +44,15 @@ def decide(
     repository: ApplicationRepository,
 ) -> PolicyResult:
     understanding = _person_first(message, understanding, memory)
+    asking_for = third_party.note_asking_for(message, memory)
+    is_new_third_party = asking_for.asking_for != memory.asking_for
+    if (
+        is_new_third_party
+        and asking_for.ref is None
+        and not edge_cases.REF.search(message)
+    ):
+        return _ask_for_other(understanding, asking_for)
+    memory = asking_for
     contact = enquiry.answer_contact_question(message, understanding, memory)
     if isinstance(contact, PolicyResult):
         return contact
@@ -109,12 +106,28 @@ def decide(
     return _note_other_person(_route(message, turn, identity, repository), memory)
 
 
+def _ask_for_other(understanding: Understanding, memory: SessionMemory) -> PolicyResult:
+    pending = _case_intent(understanding.intent) or "status"
+    memory = replace(memory, pending=pending, misunderstood=0)
+    turn = Turn(Understood(intent="details", label="Asking for someone else"), memory)
+    relation = memory.asking_for or "family member"
+    return turn.answer(
+        "ask_for_other",
+        templates.ask_for_other(
+            memory.speaker, relation, memory.candidate_ref is not None
+        ),
+        {"prompt": "full name"},
+    )
+
+
 def _note_other_person(result: PolicyResult, before: SessionMemory) -> PolicyResult:
     """Say so when verified details belong to someone other than who introduced
     themselves ("I am Aisha", then Omar's name and reference). People often ask for a
     family member, so the case is still shown; the chat just shows it noticed."""
     introduced = before.introduced_as
     application_name = result.memory.name
+    if result.memory.asking_for:
+        return result  # they already said who they're asking for
     if not (introduced and application_name and result.memory.ref):
         return result
     if application_name.split()[0].casefold() == introduced.casefold():
@@ -180,8 +193,11 @@ def _verify_edge_details(
 def _route(
     message: str, turn: Turn, identity: Identity, repository: ApplicationRepository
 ) -> PolicyResult:
+    application = identity.application
+    if application and application.blocker and third_party.asks_to_upload(message):
+        return _upload_offer(turn, application)
     if identity.problem:
-        return _identity_error(turn, identity.problem)
+        return _identity_error(turn, identity.problem, repository.email_lookup_enabled)
     subject = conversation.topic(message)
     if (
         subject
@@ -212,13 +228,22 @@ def _route(
     return _handle(message, turn, intent, identity.application)
 
 
-def _identity_error(turn: Turn, problem: IdentityProblem) -> PolicyResult:
+def _identity_error(
+    turn: Turn, problem: IdentityProblem, can_use_email: bool
+) -> PolicyResult:
     pending = turn.memory.pending or _case_intent(turn.understood.intent)
+    name, ref = turn.memory.name, turn.memory.candidate_ref
+    # The same words for an unknown reference and a name that doesn't match it.
+    if can_use_email and name and ref:
+        reply = templates.reference_not_found(name, ref)
+        chips = (templates.NO_REFERENCE_CHIP, templates.PERSON)
+    else:
+        reply, chips = templates.INVALID_DETAILS, (templates.ENQUIRY, templates.PERSON)
     return replace(turn, memory=replace(turn.memory, pending=pending)).answer(
         "ref_not_found" if problem == "not-found" else "name_mismatch",
-        templates.INVALID_DETAILS,
+        reply,
         {"verification": "failed"},
-        (templates.ENQUIRY, templates.PERSON),
+        chips,
     )
 
 
@@ -239,7 +264,8 @@ def _active_intent(turn: Turn, has_new_details: bool) -> str:
         or edge_cases.should_retry_name(turn)
     ):
         intent = pending
-    if turn.understood.urgent and intent in ("status", "details"):
+    # "I fly Tuesday and my appointment is after that" is urgent travel too.
+    if turn.understood.urgent and intent in ("status", "details", "reschedule"):
         return "urgent-travel"
     return intent
 
@@ -264,15 +290,19 @@ def _request_identity(
         if turn.memory.escalation is not None:
             return _escalate("", turn, "case-lookup", None)  # already with the team
         if repository.email_lookup_enabled and not turn.memory.lookup_finished:
-            lookup = ApplicationLookup(enquiry.draft(turn.memory, message))
-            return _lookup_turn(replace(turn.memory, application_lookup=lookup)).answer(
-                "application_lookup",
-                LOOKUP_EMAIL,
-                {},
-            )
+            started = ApplicationLookup(enquiry.draft(turn.memory, message))
+            return lookup.lookup_turn(
+                replace(turn.memory, application_lookup=started)
+            ).answer("application_lookup", lookup.lookup_opening(turn.memory.name), {})
         if turn.memory.lookup_finished and turn.memory.enquiry is not None:
             return enquiry.resume(turn.memory, turn.memory.enquiry, opening="")
         return enquiry.start(turn, message)
+    if has_name and turn.memory.asking_for and turn.memory.name:
+        return turn.answer(
+            "ask_for_other",
+            templates.ask_for_other_reference(turn.memory.speaker, turn.memory.name),
+            {"prompt": "application reference"},
+        )
     if not has_name and turn.memory.introduced_as:
         return turn.answer(
             "ask_for_surname",
@@ -295,10 +325,6 @@ def _request_identity(
     )
 
 
-def _lookup_turn(memory: SessionMemory) -> Turn:
-    return Turn(Understood(intent="details", label=INTENT_LABELS["details"]), memory)
-
-
 def continue_application_lookup(
     message: str,
     reading: Understanding,
@@ -306,119 +332,8 @@ def continue_application_lookup(
     repository: ApplicationRepository,
 ) -> PolicyResult | None:
     """Complete email verification without passing contact details to Nova."""
-    lookup = memory.application_lookup
-    if lookup is None or reading.ref or edge_cases.has_malformed_reference(message):
-        return None
-    turn = _lookup_turn(memory)
-    if lookup.choices:
-        if reading.intent in enquiry.OTHER_REQUESTS or reading.intent == "faq":
-            return None
-        answer = message.strip().rstrip(".")
-        for number, application in enumerate(lookup.choices, start=1):
-            if answer in (str(number), f"Option {number}"):
-                return _finish_lookup(turn, application)
-        return _lookup_choices(turn, lookup.choices)
-
-    supplied_email = edge_cases.EMAIL.search(message)
-    corrected_name = (
-        lookup_name(message, memory.name) if supplied_email is None else None
-    )
-    if lookup.email_retry and supplied_email is None:
-        answer = message.strip(" .!?").casefold()
-        if answer == PASS_TO_TEAM.casefold():
-            return enquiry.resume(
-                replace(memory, application_lookup=None, lookup_finished=True),
-                lookup.enquiry,
-            )
-        if answer == TRY_ANOTHER_EMAIL.casefold():
-            return turn.answer("application_lookup", LOOKUP_EMAIL, {})
-
-    if enquiry.declines_email(message, reading) or (
-        supplied_email is None
-        and message.strip(" .!").lower()
-        in {"i have no email", "i don't have email", "i didn't apply with an email"}
-    ):
-        return enquiry.resume(
-            replace(memory, application_lookup=None, lookup_finished=True),
-            lookup.enquiry,
-        )
-    if supplied_email is None and (
-        reading.intent in enquiry.OTHER_REQUESTS or reading.intent == "faq"
-    ):
-        return None
-    if corrected_name:
-        memory = replace(memory, name=corrected_name)
-        turn = _lookup_turn(memory)
-    if lookup.email_retry and supplied_email is None and corrected_name is None:
-        return turn.answer("application_lookup", LOOKUP_EMAIL, {})
-    email = supplied_email[0] if supplied_email else lookup.email
-    if email is None:
-        return turn.answer("application_lookup", LOOKUP_EMAIL, {})
-    if corrected_name:
-        name = corrected_name
-    elif lookup.email_retry:
-        name = memory.name
-    elif supplied_email:
-        name_text = message[: supplied_email.start()]
-        name = plain_name(name_text.strip(" ,.;:")) or memory.name
-    else:
-        name = memory.name or plain_name(message.strip(" ."))
-    if name is None:
-        return _lookup_turn(
-            replace(memory, application_lookup=replace(lookup, email=email))
-        ).answer(
-            "application_lookup",
-            "What's your full name as it appears on the application?",
-            {},
-        )
-
-    turn = _lookup_turn(replace(memory, name=name))
-    matches = repository.find_by_name_and_email(name, email)
-    if not matches:
-        if lookup.email_retry:
-            result = enquiry.resume(
-                replace(turn.memory, application_lookup=None, lookup_finished=True),
-                lookup.enquiry,
-                opening="",
-            )
-            return replace(
-                result,
-                reply=(
-                    "I still couldn't find it, so I'll pass this to our team. "
-                    f"A few quick questions so they can track it down. {result.reply}"
-                ),
-            )
-        retry = replace(lookup, email=email, email_retry=True)
-        return _lookup_turn(replace(turn.memory, application_lookup=retry)).answer(
-            "application_lookup",
-            LOOKUP_NOT_FOUND,
-            {},
-            tuple(
-                Chip(label=option, say=option)
-                for option in (TRY_ANOTHER_EMAIL, PASS_TO_TEAM)
-            ),
-        )
-    if len(matches) == 1:
-        return _finish_lookup(turn, matches[0])
-    return _lookup_choices(turn, matches)
-
-
-def _lookup_choices(turn: Turn, choices: tuple[Application, ...]) -> PolicyResult:
-    lookup = turn.memory.application_lookup
-    assert lookup is not None
-    memory = replace(
-        turn.memory, application_lookup=replace(lookup, email=None, choices=choices)
-    )
-    options = tuple(
-        Chip(label=f"{number}. {app.service} ({app.ref})", say=f"Option {number}")
-        for number, app in enumerate(choices, start=1)
-    )
-    return _lookup_turn(memory).answer(
-        "application_lookup",
-        "I found several applications. Which one did you mean?\n\n"
-        + "\n".join(option.label for option in options),
-        {},
-        options,
+    return lookup.continue_application_lookup(
+        message, reading, memory, repository, _finish_lookup
     )
 
 
@@ -444,9 +359,13 @@ def _finish_lookup(turn: Turn, application: Application) -> PolicyResult:
     )
     intent = pending if pending in ("reschedule", "missing-documents") else "status"
     answer = _case_answer(turn, intent, application)
+    first = application.name.split()[0].title()
+    rest = answer.reply.removeprefix(f"Thanks, {first}. ").replace(
+        f"application **{application.ref}** is", "application is", 1
+    )
     return replace(
         answer,
-        reply=f"I found your application. Your reference is **{application.ref}**. {answer.reply}",
+        reply=f"Found it, {first}. Your reference is **{application.ref}**. {rest}",
     )
 
 
@@ -454,6 +373,9 @@ def _handle(
     message: str, turn: Turn, intent: str, application: Application | None
 ) -> PolicyResult:
     match intent:
+        case "complaint" if _is_approved(application):
+            assert application is not None
+            return _delay_on_approved(turn, application)
         case "human" | "unsupported-language" | "urgent-travel" | "complaint":
             return _escalate(message, turn, intent, application)
         case "status" | "details" | "missing-documents" | "reschedule":
@@ -461,11 +383,11 @@ def _handle(
                 raise ValueError("Case response requires a verified application")
             return _case_answer(turn, intent, application)
         case "faq":
-            return _faq(message, turn)
+            return _faq(message, turn, application)
         case "closing":
             return turn.answer(
                 "closing",
-                templates.closing(turn.memory.name),
+                templates.closing(third_party.speaker_first_name(turn.memory)),
                 {"prompt": "anything else"},
             )
         case "small-talk":
@@ -494,20 +416,38 @@ def _handle(
             raise ValueError("Unsupported chat policy intent")
 
 
-def _faq(message: str, turn: Turn) -> PolicyResult:
-    match = match_faq(message)
-    if match is None:
+def _is_approved(application: Application | None) -> bool:
+    return bool(
+        application and application.status == "Approved" and not application.blocker
+    )
+
+
+def _faq(message: str, turn: Turn, application: Application | None) -> PolicyResult:
+    matches = match_faqs(message)
+    if not matches:
         return turn.answer(
             "faq_not_found",
             templates.faq(None),
             {"menu": templates.MENU},
             (templates.PERSON,),
         )
-    entry = match.entry
+    entries = tuple(match.entry for match in matches)
+    if entries[0].id == "faster-processing" and _is_approved(application):
+        assert application is not None
+        voice = third_party.voice(turn.memory, application)
+        return turn.answer(
+            "status_answer",
+            templates.no_need_to_speed_up(voice),
+            {"ref": application.ref, "status": _status_fact(application.status)},
+            (templates.FEES,),
+        )
     return turn.answer(
         "faq_answer",
-        templates.faq(entry),
-        {"faq_title": entry.title, "faq_answer": entry.answer},
+        templates.faqs(entries),
+        {
+            "faq_title": " · ".join(entry.title for entry in entries),
+            "faq_answer": " ".join(entry.answer for entry in entries),
+        },
         (templates.PERSON,),
     )
 
@@ -520,6 +460,7 @@ def _upload(application: Application | None) -> tuple[RequestUploadAction, ...]:
 
 def _case_answer(turn: Turn, intent: str, application: Application) -> PolicyResult:
     facts = {"ref": application.ref}
+    voice = third_party.voice(turn.memory, application)
     if intent == "reschedule":
         slots = tuple(s for s in FREE_SLOTS if s != application.appointment)
         if application.appointment:
@@ -527,31 +468,70 @@ def _case_answer(turn: Turn, intent: str, application: Application) -> PolicyRes
         facts["available_slots"] = "\n".join(slots)
         return replace(turn, memory=replace(turn.memory, offered_slots=slots)).answer(
             "offer_slots",
-            templates.offer_slots(turn.memory.name, application),
+            templates.offer_slots(voice.thanks_name, application),
             facts,
             tuple(Chip(label=slot, say=slot) for slot in slots),
         )
     actions = _upload(application)
     if application.blocker:
         facts["blocker"] = application.blocker
+    if voice.behalf:
+        facts["asking_for"] = (
+            f"{voice.owner[:-2]} (the customer's {turn.memory.asking_for})"
+        )
     if intent == "missing-documents":
         facts["has_blocker"] = str(bool(application.blocker)).lower()
         return turn.answer(
             "missing_documents",
-            templates.missing(application),
+            templates.missing(voice, application),
             facts,
             () if actions else (templates.STATUS,),
             actions,
         )
-    facts.update(service=application.service, status=application.status)
+    facts.update(service=application.service, status=_status_fact(application.status))
     if application.appointment and not application.blocker:
         facts["appointment"] = application.appointment
     return turn.answer(
         "status_answer",
-        templates.status(turn.memory.name, application),
+        templates.status(voice, application),
         facts,
         (templates.TOO_LONG,) if actions else (templates.RESCHEDULE, templates.FEES),
         actions,
+    )
+
+
+def _status_fact(status: str) -> str:
+    """The status as the reply says it, so the wording check looks for the same words."""
+    phrase = templates.status_phrase(status)
+    return status if phrase == status.lower() else phrase
+
+
+def _upload_offer(turn: Turn, application: Application) -> PolicyResult:
+    voice = third_party.voice(turn.memory, application)
+    return turn.answer(
+        "missing_documents",
+        templates.upload_offer(voice, application),
+        {
+            "ref": application.ref,
+            "blocker": application.blocker or "",
+            "has_blocker": "true",
+        },
+        (),
+        _upload(application),
+    )
+
+
+def _delay_on_approved(turn: Turn, application: Application) -> PolicyResult:
+    voice = third_party.voice(turn.memory, application)
+    return turn.answer(
+        "status_answer",
+        templates.delay_on_approved(voice, application),
+        {
+            "ref": application.ref,
+            "service": application.service,
+            "status": _status_fact(application.status),
+        },
+        (templates.FEES,),
     )
 
 
@@ -608,7 +588,9 @@ def _escalate(
     reply = (
         enquiry.opened(turn.memory.name, result, has_email=contact is not None)
         if reason == "case-lookup"
-        else templates.escalation(reason, result, turn.memory.name, application)
+        else templates.escalation(
+            reason, result, third_party.speaker_first_name(turn.memory), application
+        )
     )
     says_how_to_contact = reason in CONTACT_LINE_REASONS and not is_anonymous_urgent
     if says_how_to_contact:
@@ -623,10 +605,20 @@ def _escalate(
         escalation=escalation,
         awaiting_contact_email=says_how_to_contact and email is None,
     )
+    chips: tuple[Chip, ...] = ()
+    if reason == "urgent-travel" and application and application.appointment:
+        sooner = earlier_slots(application.appointment)
+        if sooner:
+            reply = f"{reply} If an earlier slot works, you can move it now:"
+            chips = tuple(Chip(label=slot, say=slot) for slot in sooner)
+            memory = replace(memory, offered_slots=sooner)
+            facts["available_slots"] = "\n".join(sooner)
+            facts["appointment"] = application.appointment
     result = replace(turn, memory=memory).answer(
         "escalated",
         reply,
         facts,
+        chips,
         actions=(action, *_upload(application)),
     )
     return replace(result, footer=footer, acknowledgement_email=email or contact)

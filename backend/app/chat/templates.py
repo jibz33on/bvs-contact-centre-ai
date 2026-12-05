@@ -3,6 +3,7 @@
 from app.cases.applications import Application
 from app.chat.schemas import Chip, EscalationReason, Priority
 from app.chat.session_store import Escalation
+from app.chat.third_party import Voice
 from app.chat.triage import TriageResult, reply_within
 from app.knowledge.faq import FaqEntry
 
@@ -25,6 +26,17 @@ INVALID_DETAILS = (
     "reference in your confirmation email? If it still doesn't match, no problem: "
     "I can open an enquiry so our team can find it for you."
 )
+NO_REFERENCE_CHIP = Chip(label="I don't have it", say="I don't have my reference")
+
+
+def reference_not_found(name: str, ref: str) -> str:
+    """Never says whether the reference exists for someone else."""
+    return (
+        f"I couldn't find **{ref}** under {name}. Could you check it once more? "
+        "If you don't have it, I can find your application with your email instead."
+    )
+
+
 NONSENSE_FALLBACK = (
     "I'm not able to help with that. When you're ready, just tell me what you need."
 )
@@ -96,6 +108,30 @@ def ask_for_details(name: str | None, has_ref: bool, is_complaint: bool) -> str:
     return f"{opening} {question}"
 
 
+def ask_for_other(speaker: str | None, relation: str, has_ref: bool) -> str:
+    """Someone asking for a family member or friend: ask for that person's details."""
+    hello = f"Of course, {speaker}. " if speaker else "Of course. "
+    if has_ref:
+        return (
+            f"{hello}What's your {relation}'s full name, as it is on the application?"
+        )
+    return (
+        f"{hello}What's your {relation}'s full name and application reference? The "
+        f"reference is in the confirmation email and starts with BVS. {ASK_IF_LOST}"
+    )
+
+
+ASK_IF_LOST = "If you can't find it, that's fine too."
+
+
+def ask_for_other_reference(speaker: str | None, applicant: str) -> str:
+    first = applicant.split()[0].title()
+    return (
+        f"{_thanks(speaker)}And {first}'s application reference? It's in the "
+        f"confirmation email and starts with BVS. {ASK_IF_LOST}"
+    )
+
+
 def ask_for_surname(first_name: str, has_ref: bool) -> str:
     question = f"Thanks, {first_name}. What's your surname?"
     if has_ref:
@@ -130,33 +166,71 @@ def _thanks(name: str | None) -> str:
     return f"Thanks, {first}. " if first else ""
 
 
-def status(name: str | None, application: Application) -> str:
+# Statuses read as a sentence: "is in review", never "is In review".
+STATUS_PHRASES = {
+    "Appointment booked": "booked in for an appointment",
+    "Biometrics booked": "booked in for biometrics",
+    "Documents required": "waiting for documents",
+    "Awaiting embassy decision": "awaiting a decision from the embassy",
+}
+
+
+def status_phrase(status: str) -> str:
+    return STATUS_PHRASES.get(status, status.lower())
+
+
+def status(voice: Voice, application: Application) -> str:
     head = (
-        f"{_thanks(name)}Your {application.service.lower()} application "
-        f"**{application.ref}** is **{application.status}**"
+        f"{_thanks(voice.thanks_name)}{voice.owner} {application.service.lower()} "
+        f"application **{application.ref}** is **{status_phrase(application.status)}**"
     )
     if application.blocker:
-        return f"{head}, but it is waiting for your **{application.blocker}**."
+        return (
+            f"{head}, but it is waiting for {voice.possessive} "
+            f"**{application.blocker}**."
+        )
     approved = (
         " The visa will be emailed within 24 hours."
         if application.status == "Approved"
         else ""
     )
     appointment = (
-        f" Your appointment is {application.appointment}."
+        f" {voice.owner} appointment is {application.appointment}."
         if application.appointment
         else ""
     )
     return f"{head}.{approved}{appointment}"
 
 
-def missing(application: Application) -> str:
+def _owner_in_sentence(voice: Voice) -> str:
+    return voice.owner if voice.behalf else voice.possessive
+
+
+def missing(voice: Voice, application: Application) -> str:
     if application.blocker:
         return (
-            f"For **{application.ref}** we still need your **{application.blocker}**."
-            " Send it here and I'll check it straight away:"
+            f"For **{application.ref}** we still need {_owner_in_sentence(voice)} "
+            f"**{application.blocker}**. You can send it here{voice.behalf} and I'll "
+            "check it straight away:"
         )
     return f"Good news: nothing is missing for **{application.ref}**."
+
+
+def upload_offer(voice: Voice, application: Application) -> str:
+    return (
+        f"Yes, you can upload {_owner_in_sentence(voice)} **{application.blocker}** "
+        f"here{voice.behalf}, and I'll check it straight away:"
+    )
+
+
+def delay_on_approved(voice: Voice, application: Application) -> str:
+    """A delay complaint about a visa that is already approved: sorry, then the news."""
+    first = f", {voice.thanks_name}" if voice.thanks_name else ""
+    return (
+        f"Sorry for the wait{first}. Good news: {voice.possessive} "
+        f"{application.service.lower()} (**{application.ref}**) is **approved**, and the "
+        "visa will be emailed within 24 hours."
+    )
 
 
 def offer_slots(name: str | None, application: Application) -> str:
@@ -170,6 +244,20 @@ def offer_slots(name: str | None, application: Application) -> str:
 
 def booked(ref: str, slot: str) -> str:
     return f"Done. Your appointment for **{ref}** is now **{slot}**."
+
+
+def faqs(entries: tuple[FaqEntry, ...]) -> str:
+    """One or two answers, with a single source line naming both."""
+    answers = "\n\n".join(entry.answer for entry in entries)
+    titles = " · ".join(entry.title for entry in entries)
+    return f"{answers}\n\nSource: FAQ · {titles} (sample content)"
+
+
+def no_need_to_speed_up(voice: Voice) -> str:
+    return (
+        f"There's no need to pay extra: {voice.possessive} visa is already approved and "
+        "will be emailed within 24 hours."
+    )
 
 
 def faq(entry: FaqEntry | None) -> str:
@@ -208,7 +296,7 @@ def _complaint(
     if application and application.blocker and application.days_open:
         return (
             f"I'm sorry for the delay{first}. Your {application.service.lower()} is "
-            f"**{application.status}**, but it has been on hold for {application.days_open} "
+            f"**{status_phrase(application.status)}**, but it has been on hold for {application.days_open} "
             f"days because we're missing your **{application.blocker}**.\n\n"
             f"I've passed this to {handed_to} ({result.priority.lower()} priority). "
             f"You can send the {application.blocker} here now."
@@ -230,11 +318,17 @@ def escalation(
         case "complaint":
             return _complaint(result, first, application)
         case "urgent-travel":
-            status_line = (
-                f" Your application **{application.ref}** is **{application.status}**."
-                if application
-                else ""
-            )
+            status_line = ""
+            if application and application.appointment:
+                status_line = (
+                    f" Your appointment for **{application.ref}** is "
+                    f"{application.appointment}."
+                )
+            elif application:
+                status_line = (
+                    f" Your application **{application.ref}** is "
+                    f"**{status_phrase(application.status)}**."
+                )
             if application is None:
                 return (
                     f"I understand this is urgent{first}. I've flagged it to {handed_to} "

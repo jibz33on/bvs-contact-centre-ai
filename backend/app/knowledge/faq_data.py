@@ -282,6 +282,22 @@ FAQ = (
         "checks.",
     ),
     FaqEntry(
+        "faster-processing",
+        "Faster processing",
+        (
+            "speed it up",
+            "speed up",
+            "fast track",
+            "fast-track",
+            "pay extra",
+            "expedite",
+            "express service",
+            "priority service",
+        ),
+        "Sample guidance: there's no paid fast-track for applications. If you have urgent "
+        "travel, tell us your travel date and a person will review the timing.",
+    ),
+    FaqEntry(
         "refund-policy",
         "Refund policy",
         ("refund policy", "refundable", "get a refund", "money back"),

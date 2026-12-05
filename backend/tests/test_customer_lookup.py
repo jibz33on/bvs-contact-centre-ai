@@ -39,7 +39,7 @@ def test_email_lookup_returns_reference_and_status_without_a_ticket():
     chat.service._responder = nova
     answer = chat.send(EMAIL.upper())
     assert answer.memory.ref == AISHA.ref
-    assert AISHA.ref in answer.reply and AISHA.status in answer.reply
+    assert AISHA.ref in answer.reply and AISHA.status.lower() in answer.reply
     assert not any(action.type == "escalate" for action in answer.actions)
     assert not nova.mock_calls
 
@@ -124,12 +124,12 @@ def test_multiple_applications_offer_a_choice():
     assert answer.memory.ref == second.ref
 
 
-def test_email_is_asked_first_even_when_the_name_is_unknown(monkeypatch):
+def test_name_and_email_are_asked_together_when_the_name_is_unknown(monkeypatch):
     chat = demo_chat(AISHA)
     lookup = Mock(wraps=chat.repository.find_by_name_and_email)
     monkeypatch.setattr(chat.repository, "find_by_name_and_email", lookup)
     prompt, name, answer = chat.say("I don't have a reference", EMAIL, "Aisha Khan")
-    assert QUESTION in prompt.reply
+    assert "full name and the email you applied with" in prompt.reply
     assert "full name" in name.reply
     assert answer.memory.ref == AISHA.ref
     lookup.assert_called_once_with(AISHA.name, EMAIL)

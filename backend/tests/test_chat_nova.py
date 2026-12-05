@@ -161,7 +161,7 @@ def test_nova_unavailable_chat_still_answers(store: InMemorySessionStore) -> Non
         ChatRequest(message="Omar Haddad BVS-10102 status", client_message_id=uuid4())
     )
     assert result.meta.understood_by == "rules"
-    assert result.memory.ref == "BVS-10102" and "Approved" in result.reply
+    assert result.memory.ref == "BVS-10102" and "approved" in result.reply
 
 
 def test_nova_cannot_bypass_identity_verification(store: InMemorySessionStore) -> None:

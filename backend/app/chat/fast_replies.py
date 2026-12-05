@@ -5,6 +5,7 @@ from hashlib import sha256
 from types import MappingProxyType
 
 from app.chat.policy_result import PolicyResult
+from app.chat.third_party import speaker_first_name
 
 VARIANTS = MappingProxyType(
     {
@@ -63,7 +64,7 @@ def fast_reply(
     index = (
         int.from_bytes(sha256(session_id.encode()).digest()[:4], "big") + turn_count
     ) % len(variants)
-    first = result.memory.name.split()[0].title() if result.memory.name else ""
+    first = speaker_first_name(result.memory) or ""
     text = variants[index].format(name=f", {first}" if first else "")
     return replace(
         result,

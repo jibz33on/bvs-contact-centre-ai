@@ -261,7 +261,7 @@ def test_verified_urgent_travel_can_include_the_actual_application_status() -> N
 
     assert turn.actions[0].type == "escalate"
     assert turn.actions[0].priority == "High"
-    assert "**Awaiting embassy decision**" in turn.reply
+    assert "**awaiting a decision from the embassy**" in turn.reply
 
 
 @pytest.mark.parametrize(

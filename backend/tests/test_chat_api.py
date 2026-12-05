@@ -182,7 +182,7 @@ def test_pair_is_required_in_each_input_order(
     assert all(not turn.actions for turn in unverified)
     if name == "Omar Haddad":
         assert final.memory.ref == "BVS-10102"
-        assert "**Approved**" in final.reply
+        assert "**approved**" in final.reply
     else:
         assert final.memory.ref is None
         assert "Approved" not in final.reply
@@ -321,7 +321,7 @@ def test_complaint_handoff_serializes_triage_and_does_not_repeat(
 @pytest.mark.parametrize(
     ("label", "ref", "fragment"),
     [
-        ("Check a status", "BVS-10102", "**Approved**"),
+        ("Check a status", "BVS-10102", "**approved**"),
         ("Move an appointment", "BVS-10198", "These slots are free"),
     ],
 )

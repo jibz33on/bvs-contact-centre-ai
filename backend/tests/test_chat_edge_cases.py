@@ -338,7 +338,7 @@ def test_name_beside_reference_in_a_longer_message_verifies(
     (result,) = conversation(client, message)
 
     assert result.memory.ref == "BVS-10198" and result.memory.name == "Rahul Menon"
-    assert len(result.memory.offered_slots) == 2
+    assert len(result.memory.offered_slots) == 3
 
 
 def test_verified_case_strip_uses_the_official_name(client: TestClient) -> None:
@@ -363,9 +363,9 @@ def test_reference_only_urgent_travel_escalates_without_case_details(
     assert urgent.actions[0].priority == "High"
     assert urgent.memory.ref is None
     assert urgent.understood is not None and urgent.understood.ref is None
-    assert "Awaiting embassy decision" not in urgent.reply
+    assert "awaiting a decision from the embassy" not in urgent.reply
     assert identity.memory.ref == "BVS-10311"
-    assert "**Awaiting embassy decision**" in status.reply
+    assert "**awaiting a decision from the embassy**" in status.reply
 
 
 def test_new_and_expired_sessions_have_no_previous_customer_identity(

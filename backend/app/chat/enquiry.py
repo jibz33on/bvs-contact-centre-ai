@@ -504,13 +504,16 @@ def answer_contact_question(
 
     An email goes on the ticket; "no thanks" is fine; anything else is a new message
     for the normal policy, so the customer is never stuck on the question."""
-    if not memory.awaiting_contact_email or memory.escalation is None:
+    if memory.escalation is None:
+        return memory
+    email = EMAIL.search(message)
+    # An email typed later, unasked, still belongs on the open ticket.
+    if not memory.awaiting_contact_email and not email:
         return memory
     memory = replace(memory, awaiting_contact_email=False)
     priority = memory.escalation.priority
     facts = {"team": memory.escalation.team}
     turn = Turn(Understood(intent="details", label="Customer details"), memory)
-    email = EMAIL.search(message)
     if email:
         return turn.answer(
             "contact_email",

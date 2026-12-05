@@ -51,6 +51,10 @@ class ApplicationLookup:
     email: str | None = None
     choices: tuple[Application, ...] = ()
     email_retry: bool = False
+    # A first name given on its own, waiting for the surname.
+    first_name: str | None = None
+    # Messages in a row that gave none of the details asked for.
+    misses: int = 0
 
 
 @dataclass(frozen=True)
@@ -78,6 +82,9 @@ class SessionMemory:
     slot_change: str | None = None
     # A ticket was just opened and the chat asked for an email to reach the customer.
     awaiting_contact_email: bool = False
+    # Asking about someone else's application ("for my sister"), and the speaker's name.
+    asking_for: str | None = None
+    speaker: str | None = None
 
 
 @dataclass(frozen=True)

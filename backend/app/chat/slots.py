@@ -6,6 +6,7 @@ free slot after booking gets one "Just to check" with Yes/No chips before anythi
 
 import re
 from dataclasses import replace
+from datetime import datetime
 
 from app.cases.applications import Application, ApplicationRepository
 from app.chat import templates
@@ -16,7 +17,9 @@ from app.chat.schemas import AppointmentBookedAction, Chip, Understood
 from app.chat.session_store import SessionMemory
 from app.chat.understanding import Understanding
 
-FREE_SLOTS = ("Thu 10 Dec, 11:30", "Fri 11 Dec, 09:00")
+FREE_SLOTS = ("Mon 7 Dec, 14:00", "Thu 10 Dec, 11:30", "Fri 11 Dec, 09:00")
+# Demo slots carry no year; this one makes "Mon 7 Dec" comparable.
+DEMO_YEAR = 2026
 DAY_NAMES = {
     "mon": "monday",
     "tue": "tuesday",
@@ -33,6 +36,33 @@ YES = Chip(label="Yes", say="Yes")
 NO = Chip(label="No", say="No")
 
 
+ANY_DAY = re.compile(r"\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\b")
+ANY_TIME = re.compile(r"\b\d{1,2}[:.]\d{2}\b|\b\d{1,2}\s*(?:am|pm)\b")
+CONFIRM_QUESTION = re.compile(
+    r"\b(?:confirm(?:ed)?|is (?:it|that) (?:booked|done|definite)|get an email)\b"
+)
+
+
+def _when(slot: str) -> datetime:
+    return datetime.strptime(f"{slot} {DEMO_YEAR}", "%a %d %b, %H:%M %Y")
+
+
+def earlier_slots(appointment: str | None) -> tuple[str, ...]:
+    """Free slots before the current appointment (all of them if it can't be read)."""
+    if appointment is None:
+        return FREE_SLOTS
+    try:
+        current = _when(appointment)
+    except ValueError:
+        return tuple(slot for slot in FREE_SLOTS if slot != appointment)
+    return tuple(slot for slot in FREE_SLOTS if _when(slot) < current)
+
+
+def names_a_slot(message: str) -> bool:
+    text = message.lower()
+    return bool(ANY_DAY.search(text) or ANY_TIME.search(text))
+
+
 def _mentions(text: str, slot: str) -> bool:
     parts = SLOT.match(slot)
     if parts is None:
@@ -44,7 +74,14 @@ def _mentions(text: str, slot: str) -> bool:
     time_pattern = (
         rf"\b0?{hour}(?:[:.]{minute})?\s*(?:am|pm)\b|\b0?{hour}[:.]{minute}\b"
     )
-    return bool(re.search(day_pattern, text) or re.search(time_pattern, text))
+    day_matches = re.search(day_pattern, text) is not None
+    time_matches = re.search(time_pattern, text) is not None
+    # A day or time the customer names must be this slot's: "Mon 09:00" isn't Fri 09:00.
+    if ANY_DAY.search(text) and not day_matches:
+        return False
+    if ANY_TIME.search(text) and not time_matches:
+        return False
+    return day_matches or time_matches
 
 
 def match_slot(message: str, slots: tuple[str, ...]) -> str | None:
@@ -116,6 +153,39 @@ def _keep_booking(
     )
 
 
+def _confirm_booking(
+    memory: SessionMemory, application: Application, booked: str
+) -> PolicyResult:
+    turn = Turn(Understood(intent="reschedule", label="Booking check"), memory)
+    return turn.answer(
+        "slot_booked",
+        f"Yes, it's confirmed: your appointment for **{application.ref}** is "
+        f"**{booked}**. We don't send a separate email for appointment changes, so "
+        "it's worth keeping a screenshot of this message.",
+        {"ref": application.ref, "appointment": booked},
+    )
+
+
+def _slot_not_free(memory: SessionMemory, slots: tuple[str, ...]) -> PolicyResult:
+    turn = Turn(Understood(intent="reschedule", label="Slot not available"), memory)
+    return turn.answer(
+        "offer_slots",
+        "Sorry, that time isn't free. These are the slots I can book for you:",
+        {"available_slots": "\n".join(slots)},
+        tuple(Chip(label=slot, say=slot) for slot in slots),
+    )
+
+
+def _nothing_booked_yet(memory: SessionMemory, slots: tuple[str, ...]) -> PolicyResult:
+    turn = Turn(Understood(intent="reschedule", label="Booking check"), memory)
+    return turn.answer(
+        "offer_slots",
+        "Not yet: nothing has been booked. Pick one of these slots and I'll book it:",
+        {"available_slots": "\n".join(slots)},
+        tuple(Chip(label=slot, say=slot) for slot in slots),
+    )
+
+
 def handle_slot_reply(
     message: str,
     understanding: Understanding,
@@ -135,9 +205,15 @@ def handle_slot_reply(
         if answer in HANDOFF_DECLINES:
             return _keep_booking(memory, application, memory.booked_slot)
         memory = replace(memory, slot_change=None)
+    if memory.booked_slot and CONFIRM_QUESTION.search(message.lower()):
+        return _confirm_booking(memory, application, memory.booked_slot)
     offered = match_slot(message, memory.offered_slots)
     if offered:
         return _book(memory, repository, application, offered)
+    if memory.offered_slots and names_a_slot(message):
+        return _slot_not_free(memory, memory.offered_slots)
+    if memory.offered_slots and CONFIRM_QUESTION.search(message.lower()):
+        return _nothing_booked_yet(memory, memory.offered_slots)
     if memory.booked_slot:
         others = tuple(slot for slot in FREE_SLOTS if slot != memory.booked_slot)
         other = match_slot(message, others)

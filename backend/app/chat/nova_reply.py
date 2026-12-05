@@ -13,6 +13,7 @@ from app.chat.prompts import REPLY_PROMPT
 from app.chat.reply_check import is_grounded
 from app.chat.reply_style import tidy_style
 from app.chat.session_store import ChatTurn
+from app.chat.third_party import speaker_first_name
 from app.integrations.bedrock import BedrockModels
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,7 @@ FIXED_OUTCOMES = frozenset(
         "enquiry_questions",
         "enquiry_email",
         "ask_for_surname",
+        "ask_for_other",
     }
 )
 
@@ -68,7 +70,7 @@ def _mood(result: PolicyResult) -> str:
 
 def _brief(result: PolicyResult, draft: str) -> str:
     lines = [f"Decision: {result.outcome}"]
-    first = _first_name(result.memory.name)
+    first = speaker_first_name(result.memory)
     lines.append(f"Customer first name: {first or 'unknown'}")
     lines.append(f"Customer mood: {_mood(result)}")
     lines.extend(f"Fact {key}: {value}" for key, value in result.facts.items())

@@ -23,14 +23,15 @@ NO_REFERENCE = re.compile(
 )
 # Answers to "what's your reference?" that mean the customer doesn't have it.
 NO_REFERENCE_REPLY = re.compile(
-    r"(?:no,?\s+)?(?:i\s+)?(?:don'?t|do not|can'?t|cannot|couldn'?t)\s+"
+    r"(?:(?:actually|sorry|um+|oh|well|ok(?:ay)?|honestly|no)[,\s]+)*(?:i\s+)?(?:don'?t|do not|can'?t|cannot|couldn'?t)\s+"
     r"(?:have|find|remember|know|recall)(?:\s+(?:it|that|one|this))?"
     r"(?:\s+(?:sorry|unfortunately|right now|now|with me|handy))*"
-    r"|no idea|not sure|i lost it|lost it|i forgot|forgot it|i don'?t know",
+    r"|(?:(?:actually|sorry|um+|oh|well|honestly)[,\s]+)*"
+    r"(?:no idea|not sure|i lost it|lost it|i forgot|forgot it|i don'?t know)",
     re.IGNORECASE,
 )
 EXPLICIT_NAME = re.compile(
-    r"\bmy name is\s+(.+?)(?=\s+and\b|\s+BVS[-\s]?[0-9]{5}\b|[,.;!?]|$)",
+    r"\b(?:my|her|his|their) (?:full )?name is\s+(.+?)(?=\s+and\b|\s+BVS[-\s]?[0-9]{5}\b|[,.;!?]|$)",
     re.IGNORECASE,
 )
 FULL_NAME = re.compile(
@@ -155,9 +156,24 @@ def plain_name(candidate: str) -> str | None:
 
 
 def name_beside_bad_reference(message: str) -> str | None:
-    """The name in "Jibin Kunjumon BVS 1234", so a typo doesn't lose it."""
+    """The name in "Jibin Kunjumon BVS 1234" or "ok check mine: Jibin Kunjumon BVS
+    1234", so a typo in the reference doesn't lose the name."""
     text = REFERENCE_ATTEMPT.sub(" ", message).strip(DETAIL_PUNCTUATION)
-    return plain_name(text)
+    name = plain_name(text)
+    if name:
+        return name
+    attempt = REFERENCE_ATTEMPT.search(message)
+    if attempt is None:
+        return None
+    before = re.split(
+        r"[.!?,;:\n]", message[: attempt.start()].rstrip(DETAIL_PUNCTUATION)
+    )[-1]
+    words = before.split()
+    for candidate in (before, " ".join(words[-2:])):
+        name = plain_name(candidate.strip())
+        if name and understand_with_rules(name).intent == "unknown":
+            return name
+    return None
 
 
 def _submitted_name(
@@ -220,7 +236,7 @@ SINGLE_NAME = re.compile(
 )
 
 
-def _single_name_word(message: str) -> str | None:
+def single_name_word(message: str) -> str | None:
     text = REF.sub(" ", message).replace("’", "'").strip(DETAIL_PUNCTUATION)
     match = SINGLE_NAME.fullmatch(" ".join(text.split()))
     if match is None:
@@ -243,7 +259,7 @@ def _with_name_part(message: str, memory: SessionMemory) -> SessionMemory:
     surname; "Khan" (or "Khan, BVS-10234") then completes "Aisha Khan"."""
     if memory.name is not None or memory.pending is None:
         return memory
-    word = _single_name_word(message)
+    word = single_name_word(message)
     if word is None:
         return memory
     first = memory.introduced_as
@@ -293,12 +309,8 @@ def _capture_details(
 
 
 def _is_awaiting_reference(memory: SessionMemory) -> bool:
-    return (
-        memory.pending is not None
-        and memory.name is not None
-        and memory.ref is None
-        and memory.candidate_ref is None
-    )
+    """A name is known and the reference isn't verified: asked for, or not found."""
+    return memory.pending is not None and memory.name is not None and memory.ref is None
 
 
 def resolve_identity(

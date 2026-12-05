@@ -121,7 +121,7 @@ def test_name_and_reference_in_one_reply_verify(details: str) -> None:
     _, verified = Chat().say("What is the status of my application?", details)
 
     assert verified.memory.ref == "BVS-10234"
-    assert "In review" in verified.reply
+    assert "in review" in verified.reply
 
 
 def test_a_bare_five_digit_reference_counts_once_a_reference_is_expected() -> None:

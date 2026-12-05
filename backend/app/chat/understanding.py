@@ -61,14 +61,14 @@ EARLY_PATTERNS: tuple[tuple[Intent, re.Pattern[str]], ...] = (
     (
         "complaint",
         re.compile(
-            r"\b(late|delay(ed)?|unacceptable|angry|worst|complain(t)?|terrible|ridiculous|still not|too long|weeks)\b",
+            r"\b(late|delay(ed)?|unacceptable|angry|worst|complain(t)?|terrible|ridiculous|still not|too long|(?:taking|takes|took) (?:so|this) long|weeks)\b",
             re.ASCII,
         ),
     ),
     (
         "reschedule",
         re.compile(
-            r"\b(reschedul\w*|appointment|another slot|move my|change (the )?(date|time))\b",
+            r"\b(reschedul\w*|appointment|another slot|move (?:my|it|the)|an earlier (?:slot|date|time|one)|change (the )?(date|time))\b",
             re.ASCII,
         ),
     ),
