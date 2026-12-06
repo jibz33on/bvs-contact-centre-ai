@@ -1,8 +1,8 @@
 """PostgreSQL case storage with an offline demo fallback."""
 
 import logging
-from collections.abc import Callable
-from typing import ParamSpec, TypeVar
+from collections.abc import Callable, Mapping
+from typing import Any, ParamSpec, TypeVar
 
 from botocore.exceptions import BotoCoreError, ClientError
 from sqlalchemy import Engine, text
@@ -25,10 +25,20 @@ T = TypeVar("T")
 _SELECT = """
     SELECT a.ref, c.full_name AS name, a.service, a.status, a.step, c.email,
            c.phone, a.previous_contacts, a.blocker, a.appointment, a.travel_date,
-           a.days_open
+           a.days_open,
+           ARRAY(
+               SELECT DISTINCT d.type FROM documents AS d
+               WHERE d.application_ref = a.ref AND d.check_status = 'received'
+           ) AS documents_received
     FROM applications AS a
     JOIN customers AS c ON c.id = a.customer_id
 """
+
+
+def _application(row: Mapping[str, Any]) -> Application:
+    return Application(
+        **{**row, "documents_received": tuple(row["documents_received"] or ())}
+    )
 
 
 class PostgresApplicationRepository:
@@ -75,7 +85,7 @@ class PostgresApplicationRepository:
                 .mappings()
                 .one_or_none()
             )
-            return Application(**row) if row is not None else None
+            return _application(row) if row is not None else None
 
     def find_by_name_and_email(self, name: str, email: str) -> tuple[Application, ...]:
         return self._with_fallback(
@@ -93,7 +103,7 @@ class PostgresApplicationRepository:
             rows = connection.execute(text(query), {"email": email.lower()}).mappings()
             return tuple(
                 application
-                for application in (Application(**row) for row in rows)
+                for application in (_application(row) for row in rows)
                 if names_match(name, application.name)
             )
 
@@ -116,4 +126,4 @@ class PostgresApplicationRepository:
             )
             if row is None:
                 raise KeyError("Application unavailable")
-            return Application(**row)
+            return _application(row)

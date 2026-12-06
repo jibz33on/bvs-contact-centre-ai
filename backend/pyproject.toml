@@ -5,8 +5,11 @@ requires-python = ">=3.12"
 dependencies = [
     "boto3[crt]>=1.44.18",
     "fastapi>=0.165.0",
+    "pillow>=13.0.0",
     "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.16.3",
+    "pypdf>=7.2.0",
+    "python-multipart>=0.0.34",
     "sqlalchemy>=2.1.9",
     "uvicorn[standard]>=0.55.0",
 ]

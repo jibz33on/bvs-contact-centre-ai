@@ -72,6 +72,14 @@ def _complaint(text: str, application: Application | None) -> TriageResult:
 
 GENERAL_TRIAGE = MappingProxyType(
     {
+        "upload-failed": TriageResult(
+            "Document upload",
+            "Medium",
+            "Front desk",
+            "3 failed uploads → Front desk, Medium",
+            "Customer couldn't upload a document after 3 tries.",
+            "Help the customer send the document",
+        ),
         "new-enquiry": TriageResult(
             "New enquiry",
             "Medium",

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 from app.cases.application import Application
-from app.chat.documents import DocumentKind
+from app.chat.document_request import DocumentKind
 from app.chat.schemas import CaseIntent, ChatResponse, EscalationReason, Priority, Team
 
 Role = Literal["customer", "assistant"]
@@ -59,6 +59,14 @@ class ApplicationLookup:
 
 
 @dataclass(frozen=True)
+class UploadOffer:
+    """The receptionist's note: this chat may upload this document for this application."""
+
+    ref: str
+    document: DocumentKind
+
+
+@dataclass(frozen=True)
 class SessionMemory:
     name: str | None = None
     ref: str | None = None
@@ -88,6 +96,12 @@ class SessionMemory:
     speaker: str | None = None
     # The document a customer said they want to send, kept until the upload is offered.
     upload_document: DocumentKind | None = None
+    # Open while the bot's upload button is showing; only then is a file accepted.
+    upload_offer: UploadOffer | None = None
+    # Why each upload in a row was rejected; 3 open a Front desk ticket.
+    upload_failures: tuple[str, ...] = ()
+    # Uploads saved in this chat, kept with their case so one never counts for another.
+    documents_received: tuple[UploadOffer, ...] = ()
 
 
 @dataclass(frozen=True)

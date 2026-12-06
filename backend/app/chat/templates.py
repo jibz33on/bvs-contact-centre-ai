@@ -1,7 +1,7 @@
 """Customer-facing wording for the deterministic chat policy."""
 
 from app.cases.applications import Application
-from app.chat.documents import DOCUMENT_LABELS, DocumentKind, blocker_document
+from app.chat.document_request import DOCUMENT_LABELS, DocumentKind, blocker_document
 from app.chat.schemas import Chip, EscalationReason, Priority
 from app.chat.session_store import Escalation
 from app.chat.third_party import Voice
@@ -190,11 +190,16 @@ def status_phrase(status: str) -> str:
     return STATUS_PHRASES.get(status, status.lower())
 
 
-def status(voice: Voice, application: Application) -> str:
+def status(voice: Voice, application: Application, is_received: bool = False) -> str:
     head = (
         f"{_thanks(voice.thanks_name)}{voice.owner} {application.service.lower()} "
         f"application **{application.ref}** is **{status_phrase(application.status)}**"
     )
+    if application.blocker and is_received:
+        return (
+            f"{head}. We've received {voice.possessive} **{application.blocker}** "
+            "and our team is checking it."
+        )
     if application.blocker:
         return (
             f"{head}, but it is waiting for {voice.possessive} "
@@ -217,35 +222,56 @@ def _owner_in_sentence(voice: Voice) -> str:
     return voice.owner if voice.behalf else voice.possessive
 
 
-def missing(voice: Voice, application: Application) -> str:
+def missing(voice: Voice, application: Application, is_received: bool = False) -> str:
+    owner = _owner_in_sentence(voice)
+    if application.blocker and is_received:
+        return (
+            f"We've received {owner} **{application.blocker}** for "
+            f"**{application.ref}**, and our team is checking it."
+        )
     if application.blocker:
         return (
-            f"For **{application.ref}** we still need {_owner_in_sentence(voice)} "
-            f"**{application.blocker}**. You can send it here{voice.behalf} and I'll "
-            "check it straight away:"
+            f"For **{application.ref}** we still need {owner} "
+            f"**{application.blocker}**. You can send it here{voice.behalf}. "
+            f"{upload_rules(blocker_document(application.blocker))}"
         )
     return f"Good news: nothing is missing for **{application.ref}**."
+
+
+# Two-sided documents: ask for both pages so nothing is missing when the team checks.
+TWO_SIDED: frozenset[DocumentKind | None] = frozenset({"passport", "emirates-id"})
+
+
+def upload_rules(document: DocumentKind | None) -> str:
+    """What one upload may contain, said before the customer picks files."""
+    pages = (
+        "Please include the front page (with the photo) and the back page. "
+        if document in TWO_SIDED
+        else ""
+    )
+    return f"{pages}You can send up to 4 files: PDF, PNG or JPEG, each under 10 MB."
 
 
 def upload_offer(voice: Voice, application: Application, document: DocumentKind) -> str:
     """Yes to sending a document. A different document than the one the application is
     waiting for is welcome too, with a reminder of the missing one."""
     owner = _owner_in_sentence(voice)
+    rules = upload_rules(document)
     if document == blocker_document(application.blocker):
         return (
             f"Yes, you can upload {owner} **{application.blocker}** "
-            f"here{voice.behalf}, and I'll check it straight away:"
+            f"here{voice.behalf}. {rules}"
         )
     offer = (
-        f"Yes, you can upload {owner} {DOCUMENT_LABELS[document]} "
-        f"here{voice.behalf}, and I'll check it straight away"
+        f"Yes, you can upload {owner} {DOCUMENT_LABELS[document]} here{voice.behalf}. "
+        f"{rules}"
     )
     if application.blocker:
         return (
-            f"{offer}. We also still need {owner} **{application.blocker}**, so please "
+            f"{offer} We also still need {owner} **{application.blocker}**, so please "
             "send that next."
         )
-    return f"{offer}:"
+    return offer
 
 
 UNSUPPORTED_DOCUMENT = (
@@ -399,6 +425,8 @@ def escalation(
             return f"I've opened an enquiry with {handed_to}. A person will reply here {when}."
         case "new-enquiry":
             return f"Of course. I've passed your enquiry to {handed_to}."
+        case "upload-failed":
+            return f"I've passed this to {handed_to}, so a person can help you send it."
         case "human":
             return (
                 f"Of course. I've passed this chat to {handed_to} with everything you've told me, "
@@ -432,3 +460,42 @@ def contact_line(priority: Priority, email: str | None) -> str:
 
 def contact_thanks(priority: Priority, email: str) -> str:
     return f"Thanks. A person will contact you {reply_within(priority)} at {mask_email(email)}."
+
+
+# --- After an upload (piece 1: the files are saved, not yet read) ---
+UPLOAD_NOT_SAVED = (
+    "Sorry, I couldn't save that just now. Please try again in a moment, here:"
+)
+UPLOAD_TRY_AGAIN = "You can try again here:"
+_REJECTED: dict[str, str] = {
+    "no_files": "I didn't receive a file.",
+    "too_many_files": "That's more than 4 files. Please send up to 4 at once.",
+    "empty": "{name} looks empty. Please try another file.",
+    "too_large": "{name} is over 10 MB. Please send a smaller file.",
+    "wrong_type": "{name} isn't a PDF, PNG or JPEG. Please send one of those.",
+    "unreadable": (
+        "I couldn't open {name}. It may be damaged or password-protected. "
+        "Please try another file."
+    ),
+    "too_many_pages": (
+        "That's more than 4 pages in total. Please send just the document's pages."
+    ),
+}
+MAX_SHOWN_NAME = 60
+
+
+def upload_rejected(reason: str, file_name: str | None) -> str:
+    """Exactly what was wrong, naming the customer's own file when there is one."""
+    name = (file_name or "That file").replace("*", "").replace("_", " ")
+    return _REJECTED[reason].format(name=name[:MAX_SHOWN_NAME])
+
+
+def upload_received(
+    first_name: str | None, whose: str, document: DocumentKind, files: int
+) -> str:
+    thanks = f"Thanks, {first_name}." if first_name else "Thanks."
+    count = f"{files} file{'s' if files != 1 else ''}"
+    return (
+        f"{thanks} I've received {whose} {DOCUMENT_LABELS[document]} ({count}) and "
+        "saved it securely. Our team will check it and get back to you."
+    )

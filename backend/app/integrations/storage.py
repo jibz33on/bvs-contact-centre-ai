@@ -6,6 +6,7 @@ the bucket itself enforces encryption, HTTPS-only access and 30-day expiry.
 
 import logging
 import uuid
+from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import PurePath
 from typing import Any, Protocol
@@ -39,6 +40,16 @@ def new_document_key(filename: str) -> str:
     return f"{DOCUMENT_PREFIX}{uuid.uuid4().hex}{suffix if is_safe_suffix else ''}"
 
 
+def upload_folder(upload_id: uuid.UUID) -> str:
+    """documents/<upload id>/: one folder per upload."""
+    return f"{DOCUMENT_PREFIX}{upload_id.hex}/"
+
+
+def upload_file_key(upload_id: uuid.UUID, index: int, extension: str) -> str:
+    """documents/<upload id>/<n>.<ext>: numbered files, never the customer's file name."""
+    return f"{upload_folder(upload_id)}{index}{extension}"
+
+
 class DocumentStorage:
     def __init__(self, client: S3Client, bucket: str) -> None:
         if not bucket:
@@ -46,9 +57,21 @@ class DocumentStorage:
         self._client = client
         self._bucket = bucket
 
-    def upload(self, key: str, data: bytes, content_type: str) -> None:
+    def upload(
+        self,
+        key: str,
+        data: bytes,
+        content_type: str,
+        metadata: Mapping[str, str] | None = None,
+    ) -> None:
+        """Metadata labels the file (application, document, upload) so it is never an
+        orphan, even if the database row can't be written."""
         self._client.put_object(
-            Bucket=self._bucket, Key=key, Body=data, ContentType=content_type
+            Bucket=self._bucket,
+            Key=key,
+            Body=data,
+            ContentType=content_type,
+            Metadata=dict(metadata or {}),
         )
 
     def download(self, key: str) -> bytes:

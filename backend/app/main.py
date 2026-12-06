@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from app.config import get_settings
 from app.observability.logs import setup_logging
 from app.observability.middleware import observe_requests
-from app.routes import chat, health, ready, tickets
+from app.routes import chat, documents, health, ready, tickets
 
 API_PREFIX = "/api"
 
@@ -39,6 +39,11 @@ def create_app() -> FastAPI:
             return JSONResponse(
                 status_code=422, content={"detail": "Invalid ticket request"}
             )
+        if request.url.path.startswith(f"{API_PREFIX}/documents"):
+            # Never echo form values (file bytes, names) back in an error.
+            return JSONResponse(
+                status_code=422, content={"detail": "Invalid upload request"}
+            )
         return await request_validation_exception_handler(request, exc)
 
     app.middleware("http")(observe_requests)
@@ -46,6 +51,7 @@ def create_app() -> FastAPI:
     app.include_router(ready.router, prefix=API_PREFIX)
     app.include_router(chat.router, prefix=API_PREFIX)
     app.include_router(tickets.router, prefix=API_PREFIX)
+    app.include_router(documents.router, prefix=API_PREFIX)
     return app
 
 

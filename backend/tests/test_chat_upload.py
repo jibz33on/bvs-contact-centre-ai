@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.chat.documents import blocker_document, document_named
+from app.chat.document_request import blocker_document, document_named
 from app.chat.schemas import RequestUploadAction
 from app.chat.understanding import understand_with_rules
 from tests.test_chat_policy import conversation

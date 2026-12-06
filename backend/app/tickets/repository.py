@@ -111,6 +111,7 @@ def new_ticket(draft: TicketDraft, number: str) -> Ticket:
         "not-understood": "Chat the assistant could not understand",
         "new-enquiry": "New enquiry from chat",
         "case-lookup": "Find an application (no reference)",
+        "upload-failed": "Customer couldn't upload a document",
     }
     return Ticket(
         id=str(uuid4()),

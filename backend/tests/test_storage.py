@@ -60,6 +60,7 @@ def test_upload_puts_object_in_configured_bucket(s3_client: MagicMock) -> None:
         Key="documents/abc.pdf",
         Body=b"data",
         ContentType="application/pdf",
+        Metadata={},
     )
 
 
@@ -99,3 +100,27 @@ def test_is_reachable_false_when_access_is_denied(s3_client: MagicMock) -> None:
     storage = DocumentStorage(s3_client, BUCKET)
 
     assert storage.is_reachable() is False
+
+
+def test_upload_attaches_labels_as_s3_metadata(s3_client: MagicMock) -> None:
+    storage = DocumentStorage(s3_client, "test-bucket")
+
+    storage.upload("documents/a/1.jpg", b"data", "image/jpeg", {"document": "passport"})
+
+    s3_client.put_object.assert_called_once_with(
+        Bucket="test-bucket",
+        Key="documents/a/1.jpg",
+        Body=b"data",
+        ContentType="image/jpeg",
+        Metadata={"document": "passport"},
+    )
+
+
+def test_upload_file_key_groups_an_upload_in_one_folder() -> None:
+    from uuid import UUID
+
+    from app.integrations.storage import upload_file_key
+
+    assert upload_file_key(UUID(int=1), 2, ".pdf") == (
+        f"documents/{UUID(int=1).hex}/2.pdf"
+    )

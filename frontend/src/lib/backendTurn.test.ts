@@ -117,30 +117,40 @@ describe('backendTurn', () => {
     expect(turn.actions).toContainEqual({ type: 'applicationUpdated', ref: 'BVS-10198', changes: { appointment: 'Fri 11 Dec, 09:00' } })
   })
 
-  it('offers the upload chip for the document the backend asks for', () => {
-    const request = { type: 'requestUpload' as const, ref: 'BVS-10234', document: 'passport' as const }
-
-    const turn = backendTurn({ ...base, response: reply({ actions: [request] }) })
-
-    expect(turn.chips[0].label).toBe('Send my passport')
-    expect(turn.chips[0].upload).toEqual(['aisha-passport'])
-  })
-
-  it('offers a document other than the missing one when that is what was asked for', () => {
-    const request = { type: 'requestUpload' as const, ref: 'BVS-10234', document: 'emirates-id' as const }
-
-    const turn = backendTurn({ ...base, response: reply({ actions: [request] }) })
-
-    expect(turn.chips[0].label).toBe('Send my Emirates ID')
-    expect(turn.chips[0].upload).toEqual(['aisha-eid'])
-  })
-
-  it('offers no sample chip when the demo has no sample for that customer', () => {
+  it('offers a real upload button for the document the backend asks for', () => {
     const request = { type: 'requestUpload' as const, ref: 'BVS-10102', document: 'passport' as const }
 
     const turn = backendTurn({ ...base, response: reply({ actions: [request] }) })
 
+    expect(turn.chips[0]).toEqual({ label: 'Upload passport', uploadDocument: 'passport' })
     expect(turn.chips.some((chip) => chip.upload)).toBe(false)
+  })
+
+  it('keeps a sample document as a demo backup when one exists', () => {
+    const request = { type: 'requestUpload' as const, ref: 'BVS-10234', document: 'emirates-id' as const }
+
+    const turn = backendTurn({ ...base, response: reply({ actions: [request] }) })
+
+    expect(turn.chips[0]).toEqual({ label: 'Upload Emirates ID', uploadDocument: 'emirates-id' })
+    expect(turn.chips[1]).toEqual({ label: 'Use a sample Emirates ID', upload: ['aisha-eid'] })
+  })
+
+  it('records a ticket when uploads failed three times', () => {
+    const escalate = {
+      type: 'escalate' as const,
+      ticketNumber: '1050',
+      reason: 'upload-failed' as const,
+      category: 'Document upload',
+      priority: 'Medium' as const,
+      team: 'Front desk' as const,
+      rule: '3 failed uploads → Front desk, Medium',
+      why: "Customer couldn't upload their passport after 3 tries (wrong type).",
+      nextAction: 'Help the customer send the document',
+    }
+
+    const turn = backendTurn({ ...base, response: reply({ actions: [escalate] }) })
+
+    expect(turn.memory.ticketId).toBe('1050')
   })
 
   it('keeps offered slots so a tapped slot can be recognised', () => {

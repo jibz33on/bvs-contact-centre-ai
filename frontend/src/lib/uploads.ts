@@ -36,11 +36,14 @@ export function uploadChips(ref?: string): Chip[] {
 const SAMPLE_LABEL: Record<DocumentKind, string> = { passport: 'Passport', 'visa-copy': 'Visa copy', 'emirates-id': 'Emirates ID' }
 const SPOKEN: Record<DocumentKind, string> = { passport: 'passport', 'visa-copy': 'visa copy', 'emirates-id': 'Emirates ID' }
 
-/** One chip that sends the document the backend asked for, when the demo has a sample of it. */
+/** The real upload button for the document the backend asked for, then a sample of it
+ * as a demo backup when the demo has one for this customer. */
 export function requestedUploadChip(ref: string, document: DocumentKind): Chip[] {
-  return uploadChips(ref)
+  const real: Chip = { label: `Upload ${SPOKEN[document]}`, uploadDocument: document }
+  const samples = uploadChips(ref)
     .filter((c) => c.label === SAMPLE_LABEL[document])
-    .map((c) => ({ ...c, label: `Send my ${SPOKEN[document]}` }))
+    .map((c) => ({ ...c, label: `Use a sample ${SPOKEN[document]}` }))
+  return [real, ...samples]
 }
 
 /** One chip that sends the document the application is waiting for, when the demo has it. */

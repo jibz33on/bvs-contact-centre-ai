@@ -11,7 +11,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from pydantic.alias_generators import to_camel
 
-from app.chat.documents import DocumentKind
+from app.chat.document_request import DocumentKind
 
 MAX_MESSAGE_CHARS = 500  # same limit as the chat input box
 
@@ -23,6 +23,7 @@ EscalationReason = Literal[
     "not-understood",
     "new-enquiry",
     "case-lookup",
+    "upload-failed",
 ]
 
 

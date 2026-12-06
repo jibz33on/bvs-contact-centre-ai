@@ -20,6 +20,7 @@ export type EscalationReason =
   | 'not-understood'
   | 'new-enquiry'
   | 'case-lookup'
+  | 'upload-failed'
 
 /** The documents the chat can ask a customer to upload. */
 export type DocumentKind = 'passport' | 'visa-copy' | 'emirates-id'
@@ -79,7 +80,7 @@ export type FetchFn = (url: string, init: RequestInit) => Promise<Response>
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 /** A light shape check at the boundary: enough to render safely, not a full schema. */
-function looksLikeReply(value: unknown): value is ChatReply {
+export function looksLikeReply(value: unknown): value is ChatReply {
   if (!isObject(value) || !isObject(value.memory) || !isObject(value.meta)) return false
   return (
     typeof value.sessionId === 'string' &&

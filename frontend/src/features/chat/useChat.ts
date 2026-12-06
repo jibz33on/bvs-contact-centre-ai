@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { backendTurn, offlineTurn } from '../../lib/backendTurn'
-import { ChatApiError, sendChatMessageWithRetry } from '../../lib/chatApi'
+import { ChatApiError, sendChatMessageWithRetry, type ChatReply } from '../../lib/chatApi'
+import { DocumentUploadError, sendDocuments, UPLOAD_FAILURE_TEXT } from '../../lib/documentApi'
 import { clockTime, newId } from '../../lib/clock'
 import { receiveUploads } from '../../lib/uploads'
 import { useCase } from '../../store/caseContext'
@@ -18,6 +19,38 @@ export function useChat() {
   }, [state])
   const [sendingText, setSendingText] = useState<string | null>(null)
 
+  /** Show the customer's line and the assistant's answer, then apply what was decided. */
+  const record = useCallback(
+    (text: string, turn: ChatReply | ChatApiError | DocumentUploadError) => {
+      const current = latest.current
+      const now = clockTime()
+      const result =
+        turn instanceof ChatApiError
+          ? offlineTurn(turn.kind, current.chat.memory)
+          : turn instanceof DocumentUploadError
+            ? // Nothing reached the assistant: say why and keep the same buttons.
+              { understood: '', reply: UPLOAD_FAILURE_TEXT[turn.kind], chips: current.chat.chips, memory: current.chat.memory, actions: [] }
+            : backendTurn({
+                response: turn,
+                text,
+                memory: current.chat.memory,
+                applications: allApplications(current),
+                tickets: current.tickets,
+                now,
+                newId,
+              })
+      dispatch({
+        type: 'chatTurn',
+        customer: { id: newId(), from: 'customer', text, at: now, understood: result.understood || undefined },
+        reply: { id: newId(), from: 'ai', text: result.reply, at: now },
+        chips: result.chips,
+        memory: result.memory,
+      })
+      result.actions.forEach(dispatch)
+    },
+    [dispatch],
+  )
+
   const send = useCallback(
     async (text: string) => {
       const message = text.trim()
@@ -25,31 +58,23 @@ export function useChat() {
       setSendingText(message)
       const turn = await replyTo(message, latest.current.chat.memory.sessionId)
       setSendingText(null)
-
-      const current = latest.current
-      const now = clockTime()
-      const result =
-        turn instanceof ChatApiError
-          ? offlineTurn(turn.kind, current.chat.memory)
-          : backendTurn({
-              response: turn,
-              text: message,
-              memory: current.chat.memory,
-              applications: allApplications(current),
-              tickets: current.tickets,
-              now,
-              newId,
-            })
-      dispatch({
-        type: 'chatTurn',
-        customer: { id: newId(), from: 'customer', text: message, at: now, understood: result.understood || undefined },
-        reply: { id: newId(), from: 'ai', text: result.reply, at: now },
-        chips: result.chips,
-        memory: result.memory,
-      })
-      result.actions.forEach(dispatch)
+      record(message, turn)
     },
-    [sendingText, dispatch],
+    [sendingText, record],
+  )
+
+  /** Real files from the upload button, sent to the backend with this chat's session. */
+  const uploadFiles = useCallback(
+    async (files: File[]) => {
+      const sessionId = latest.current.chat.memory.sessionId
+      if (!files.length || !sessionId || sendingText !== null) return
+      const text = `Sent ${files.map((file) => file.name).join(', ')}`
+      setSendingText(text)
+      const turn = await documentsFor(sessionId, files)
+      setSendingText(null)
+      record(text, turn)
+    },
+    [sendingText, record],
   )
 
   const upload = useCallback(
@@ -79,7 +104,7 @@ export function useChat() {
   const markRead = useCallback(() => dispatch({ type: 'chatOpened' }), [dispatch])
 
   const ticket = state.tickets.find((t) => t.id === state.chat.memory.ticketId)
-  return { chat: state.chat, ticket, send, upload, markRead, sendingText }
+  return { chat: state.chat, ticket, send, upload, uploadFiles, markRead, sendingText }
 }
 
 async function replyTo(message: string, sessionId: string | undefined) {
@@ -88,5 +113,14 @@ async function replyTo(message: string, sessionId: string | undefined) {
   } catch (error) {
     if (error instanceof ChatApiError) return error
     return new ChatApiError('unavailable', String(error))
+  }
+}
+
+async function documentsFor(sessionId: string, files: File[]) {
+  try {
+    return await sendDocuments(browserFetch, sessionId, files)
+  } catch (error) {
+    if (error instanceof DocumentUploadError) return error
+    return new DocumentUploadError('unavailable', String(error))
   }
 }

@@ -2,12 +2,12 @@
 
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from uuid import UUID, uuid4
 
 from app.cases.applications import ApplicationRepository, InMemoryApplicationRepository
-from app.chat import edge_cases
+from app.chat import edge_cases, upload_turn
 from app.chat.fast_replies import fast_reply
 from app.chat.identity import forgive_reference
 from app.chat.nova_reply import NovaResponder
@@ -24,6 +24,8 @@ from app.chat.schemas import (
 from app.chat.session_store import ChatSession, ChatTurn, SessionStore
 from app.chat.triage import REPLY_HOURS
 from app.chat.understanding import understand, understand_with_rules
+from app.documents.service import DocumentIntake
+from app.documents.upload_gate import IncomingFile
 from app.integrations.acknowledgement import Acknowledgement, AcknowledgementSender
 from app.tickets.repository import (
     InMemoryTicketRepository,
@@ -104,6 +106,7 @@ class ChatService:
         else:
             result = self._reply(session, message)
         result, ticket = self._persist_ticket(session, result, message)
+        result = upload_turn.remember_offer(result)
         response = _response(session.id, result, is_new)
         self._save_turn(session, message, message_id, response, result, ticket)
         logger.info(
@@ -120,6 +123,35 @@ class ChatService:
             },
         )
         return response
+
+    def handle_upload(
+        self,
+        session_id: str,
+        files: Sequence[IncomingFile],
+        intake: DocumentIntake,
+    ) -> ChatResponse | None:
+        """A file sent from the chat's upload button. None when this chat has no open
+        upload offer: like a receptionist, only an expected document is taken."""
+        with self._locks.lock_for(session_id):
+            session = self._store.get(session_id)
+            offer = upload_turn.open_offer(session.memory) if session else None
+            if session is None or offer is None:
+                return None
+            outcome = intake.receive(offer.ref, offer.document, files)
+            application = self._repository.find(offer.ref)
+            result = upload_turn.after_upload(
+                session.memory, offer, outcome, application
+            )
+            message = upload_turn.customer_line(len(files))
+            result, ticket = self._persist_ticket(session, result, message)
+            response = _response(session.id, result, is_new=False)
+            message_id = f"upload-{self._new_id()}"
+            self._save_turn(session, message, message_id, response, result, ticket)
+            logger.info(
+                "chat upload turn",
+                extra={"fields": {"outcome": result.outcome, "files": len(files)}},
+            )
+            return response
 
     def _save_turn(
         self,

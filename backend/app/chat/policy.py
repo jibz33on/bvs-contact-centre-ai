@@ -6,14 +6,14 @@ from typing import cast, get_args
 from app.cases.applications import Application, ApplicationRepository
 from app.chat import (
     conversation,
-    documents,
+    document_request,
     edge_cases,
     enquiry,
     lookup,
     templates,
     third_party,
 )
-from app.chat.documents import DOCUMENT_LABELS, DocumentKind
+from app.chat.document_request import DOCUMENT_LABELS, DocumentKind
 from app.chat.enquiry import OpenEnquiry
 from app.chat.identity import (
     Identity,
@@ -30,7 +30,12 @@ from app.chat.schemas import (
     RequestUploadAction,
     Understood,
 )
-from app.chat.session_store import ApplicationLookup, Escalation, SessionMemory
+from app.chat.session_store import (
+    ApplicationLookup,
+    Escalation,
+    SessionMemory,
+    UploadOffer,
+)
 from app.chat.slots import earlier_slots, free_slots, handle_slot_reply
 from app.chat.triage import reply_within, triage
 from app.chat.understanding import INTENT_LABELS, Understanding
@@ -206,11 +211,13 @@ def _route(
 ) -> PolicyResult:
     application = identity.application
     is_asked = turn.memory.pending == "upload"
-    if (application or is_asked) and documents.declines_upload(message, is_asked):
+    if (application or is_asked) and document_request.declines_upload(
+        message, is_asked
+    ):
         return _decline_upload(turn)
     if application and third_party.asks_to_upload(message):
         return _upload_reply(
-            turn, application, documents.document_named(message), message
+            turn, application, document_request.document_named(message), message
         )
     if identity.problem:
         return _identity_error(turn, identity.problem, repository.email_lookup_enabled)
@@ -252,7 +259,7 @@ def _route(
 
 def _remember_document(message: str, turn: Turn) -> Turn:
     """Keep the document named in an upload request while the chat checks who it is."""
-    named = documents.document_named(message)
+    named = document_request.document_named(message)
     if named is None:
         return turn
     return replace(turn, memory=replace(turn.memory, upload_document=named))
@@ -294,7 +301,8 @@ def _active_intent(message: str, turn: Turn, has_new_details: bool) -> str:
         pending == "upload"
         and intent in DOCUMENT_ANSWER_INTENTS
         and (
-            documents.document_named(message) or documents.other_document_named(message)
+            document_request.document_named(message)
+            or document_request.other_document_named(message)
         )
     ):
         return "upload"
@@ -503,7 +511,9 @@ def _faq(message: str, turn: Turn, application: Application | None) -> PolicyRes
 
 def _upload(application: Application | None) -> tuple[RequestUploadAction, ...]:
     """The upload for the document the application is waiting for, if it is one we take."""
-    document = documents.blocker_document(application.blocker if application else None)
+    document = document_request.blocker_document(
+        application.blocker if application else None
+    )
     if application and document:
         return (RequestUploadAction(ref=application.ref, document=document),)
     return ()
@@ -525,7 +535,8 @@ def _case_answer(turn: Turn, intent: str, application: Application) -> PolicyRes
             facts,
             tuple(Chip(label=slot, say=slot) for slot in slots),
         )
-    actions = _upload(application)
+    is_received = _is_received(turn, application)
+    actions = () if is_received else _upload(application)
     if application.blocker:
         facts["blocker"] = application.blocker
     if voice.behalf:
@@ -536,7 +547,7 @@ def _case_answer(turn: Turn, intent: str, application: Application) -> PolicyRes
         facts["has_blocker"] = str(bool(application.blocker)).lower()
         return turn.answer(
             "missing_documents",
-            templates.missing(voice, application),
+            templates.missing(voice, application, is_received),
             facts,
             () if actions else (templates.STATUS,),
             actions,
@@ -546,11 +557,30 @@ def _case_answer(turn: Turn, intent: str, application: Application) -> PolicyRes
         facts["appointment"] = application.appointment
     return turn.answer(
         "status_answer",
-        templates.status(voice, application),
+        templates.status(voice, application, is_received),
         facts,
         (templates.TOO_LONG,) if actions else (templates.RESCHEDULE, templates.FEES),
         actions,
     )
+
+
+def _is_received(turn: Turn, application: Application) -> bool:
+    """The missing document has arrived (saved, not yet checked), in this chat or an
+    earlier one."""
+    document = document_request.blocker_document(application.blocker)
+    if document is None:
+        return False
+    return (
+        UploadOffer(application.ref, document) in turn.memory.documents_received
+        or document in application.documents_received
+    )
+
+
+def escalate_upload_failure(
+    turn: Turn, application: Application | None, why: str
+) -> PolicyResult:
+    """3 rejected uploads in a row: a person at the Front desk helps the customer."""
+    return _escalate("", turn, "upload-failed", application, why=why)
 
 
 def _status_fact(status: str) -> str:
@@ -561,7 +591,7 @@ def _status_fact(status: str) -> str:
 
 def _decline_upload(turn: Turn) -> PolicyResult:
     """ "I don't want to upload it": fine, no upload button, nothing left pending."""
-    memory = replace(turn.memory, pending=None, upload_document=None)
+    memory = replace(turn.memory, pending=None, upload_document=None, upload_offer=None)
     first = third_party.speaker_first_name(memory)
     return replace(turn, memory=memory).answer(
         "upload_declined",
@@ -576,7 +606,7 @@ def _upload_reply(
     """Offer the upload for the document the customer named, said earlier, or the one
     the application is waiting for. With none of those, ask which document it is."""
     voice = third_party.voice(turn.memory, application)
-    if named is None and documents.other_document_named(message):
+    if named is None and document_request.other_document_named(message):
         asking = replace(turn.memory, pending="upload", upload_document=None)
         return replace(turn, memory=asking).answer(
             "ask_document",
@@ -587,7 +617,7 @@ def _upload_reply(
     document = (
         named
         or turn.memory.upload_document
-        or documents.blocker_document(application.blocker)
+        or document_request.blocker_document(application.blocker)
     )
     if document is None:
         asking = replace(turn.memory, pending="upload", upload_document=None)

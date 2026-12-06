@@ -17,3 +17,5 @@ class Application:
     appointment: str | None = None
     travel_date: str | None = None
     days_open: int | None = None
+    # Document types the customer sent that are saved but not yet checked.
+    documents_received: tuple[str, ...] = ()

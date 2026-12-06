@@ -4,7 +4,7 @@ import type { ActivityEvent, Application, CaseAction, Channel, Message, Priority
 import { deadlineFor, triage, type TriageReason, type TriageResult } from './triage'
 
 /** Why a ticket was opened: the triage reasons, plus enquiries decided by the backend. */
-export type TicketReason = TriageReason | 'new-enquiry' | 'case-lookup'
+export type TicketReason = TriageReason | 'new-enquiry' | 'case-lookup' | 'upload-failed'
 
 const SUBJECTS: Record<TicketReason, (app?: Application) => string> = {
   complaint: (app) => (app?.daysOpen ? `Delayed ${app.service.toLowerCase()} complaint` : 'Complaint from chat'),
@@ -14,6 +14,7 @@ const SUBJECTS: Record<TicketReason, (app?: Application) => string> = {
   'not-understood': () => 'Chat the assistant could not understand',
   'new-enquiry': () => 'New enquiry from chat',
   'case-lookup': () => 'Find an application (no reference)',
+  'upload-failed': (app) => `Customer couldn't upload a document${app ? ` for ${app.ref}` : ''}`,
   'document-failed': (app) => `Document check failed${app ? ` for ${app.ref}` : ''}`,
 }
 
@@ -95,7 +96,7 @@ function acknowledgement(channel: Channel, app?: Application): { timeline: strin
 
 export function createChatTicket(input: ChatTicketInput): { ticket: Ticket; actions: CaseAction[] } {
   const { reason, application: app, now } = input
-  const triageReason = reason === 'new-enquiry' || reason === 'case-lookup' ? 'human' : reason
+  const triageReason = reason === 'new-enquiry' || reason === 'case-lookup' || reason === 'upload-failed' ? 'human' : reason
   const result = input.triage ?? triage({ reason: triageReason, text: input.text, application: app })
   const id = input.ticketNumber ?? nextTicketId(input.tickets)
   const link = `/staff/tickets/${id}`

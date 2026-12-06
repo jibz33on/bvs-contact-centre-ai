@@ -92,3 +92,7 @@ SELECT setval('ticket_number_seq', GREATEST(
     COALESCE((SELECT MAX(number::numeric) FROM tickets WHERE number ~ '^[0-9]+$'), 1041),
     (SELECT CASE WHEN is_called THEN last_value ELSE last_value - 1 END FROM ticket_number_seq)
 )::bigint, true);
+
+-- Document uploads: s3_key holds the upload's folder, files lists each file in it.
+ALTER TABLE documents
+    ADD COLUMN IF NOT EXISTS files jsonb NOT NULL DEFAULT '[]'::jsonb;

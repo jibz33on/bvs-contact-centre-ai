@@ -5,6 +5,7 @@ import type { Chip } from '../../store/types'
 import { Icon } from '../../ui/Icon'
 import { CaseStrip } from './CaseStrip'
 import { MessageList } from './MessageList'
+import { UploadInput } from './UploadInput'
 import { useChat } from './useChat'
 
 /** Matches the breakpoint in chat.css where the chat fills the screen. */
@@ -13,11 +14,12 @@ const FULL_SCREEN = '(max-width: 720px)'
 const STARTER_CHIPS: Chip[] = [SAMPLE_CHIPS.aisha, SAMPLE_CHIPS.status, SAMPLE_CHIPS.reschedule, SAMPLE_CHIPS.fees]
 
 export function ChatWidget({ onClose }: { onClose: () => void }) {
-  const { chat, ticket, send, upload, markRead, sendingText } = useChat()
+  const { chat, ticket, send, upload, uploadFiles, markRead, sendingText } = useChat()
   const isSending = sendingText !== null
   const [draft, setDraft] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
+  const filePicker = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
   const chips = chat.messages.length === 0 ? STARTER_CHIPS : chat.chips
 
@@ -46,6 +48,7 @@ export function ChatWidget({ onClose }: { onClose: () => void }) {
 
   function pickChip(chip: Chip) {
     if (chip.to) navigate(chip.to)
+    else if (chip.uploadDocument) filePicker.current?.click()
     else if (chip.upload) upload(chip.upload)
     else if (chip.say) void send(chip.say)
   }
@@ -81,12 +84,13 @@ export function ChatWidget({ onClose }: { onClose: () => void }) {
           {chips.map((chip) => (
             <button key={chip.label} type="button" onClick={() => pickChip(chip)} disabled={isSending && !chip.to}>
               {chip.label}
-              {chip.upload && <Icon name="upload" size={14} />}
+              {(chip.upload || chip.uploadDocument) && <Icon name="upload" size={14} />}
               {chip.to && <Icon name="arrow" size={14} />}
             </button>
           ))}
         </div>
       )}
+      <UploadInput ref={filePicker} onFiles={(files) => void uploadFiles(files)} />
       <form className="chat-form" onSubmit={submit}>
         <label className="sr-only" htmlFor="chat-input">
           Your message

@@ -117,8 +117,10 @@ export interface Chip {
   label: string
   say?: string
   to?: string
-  /** Sample document ids to upload when tapped. */
+  /** Sample document ids to upload when tapped (demo backup). */
   upload?: string[]
+  /** Opens the file picker to send this document to the backend. */
+  uploadDocument?: 'passport' | 'visa-copy' | 'emirates-id'
 }
 
 export interface ChatMessage {
