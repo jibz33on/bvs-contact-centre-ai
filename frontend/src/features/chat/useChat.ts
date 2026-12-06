@@ -18,6 +18,7 @@ export function useChat() {
     latest.current = state
   }, [state])
   const [sendingText, setSendingText] = useState<string | null>(null)
+  const [isChecking, setIsChecking] = useState(false)
 
   /** Show the customer's line and the assistant's answer, then apply what was decided. */
   const record = useCallback(
@@ -70,7 +71,9 @@ export function useChat() {
       if (!files.length || !sessionId || sendingText !== null) return
       const text = `Sent ${files.map((file) => file.name).join(', ')}`
       setSendingText(text)
+      setIsChecking(true)
       const turn = await documentsFor(sessionId, files)
+      setIsChecking(false)
       setSendingText(null)
       record(text, turn)
     },
@@ -104,7 +107,7 @@ export function useChat() {
   const markRead = useCallback(() => dispatch({ type: 'chatOpened' }), [dispatch])
 
   const ticket = state.tickets.find((t) => t.id === state.chat.memory.ticketId)
-  return { chat: state.chat, ticket, send, upload, uploadFiles, markRead, sendingText }
+  return { chat: state.chat, ticket, send, upload, uploadFiles, markRead, sendingText, isChecking }
 }
 
 async function replyTo(message: string, sessionId: string | undefined) {

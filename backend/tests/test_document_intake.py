@@ -63,8 +63,12 @@ def test_saves_each_file_with_labels_then_records_one_row() -> None:
 
     outcome = intake(storage, repository).receive("BVS-10102", "passport", two_photos())
 
-    assert outcome == Received(document="passport", file_count=2)
     prefix = f"documents/{UPLOAD_ID.hex}/"
+    assert isinstance(outcome, Received)
+    assert (outcome.document, outcome.file_count) == ("passport", 2)
+    assert outcome.upload_id == UPLOAD_ID
+    assert outcome.keys == (f"{prefix}1.jpg", f"{prefix}2.png")
+    assert [file.kind for file in outcome.files] == ["jpeg", "png"]
     assert [s["key"] for s in storage.saved] == [f"{prefix}1.jpg", f"{prefix}2.png"]
     assert [s["type"] for s in storage.saved] == ["image/jpeg", "image/png"]
     assert storage.saved[0]["metadata"] == {

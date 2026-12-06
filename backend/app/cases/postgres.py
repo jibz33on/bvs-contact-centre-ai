@@ -27,8 +27,13 @@ _SELECT = """
            c.phone, a.previous_contacts, a.blocker, a.appointment, a.travel_date,
            a.days_open,
            ARRAY(
-               SELECT DISTINCT d.type FROM documents AS d
-               WHERE d.application_ref = a.ref AND d.check_status = 'received'
+               SELECT latest.type FROM (
+                   SELECT DISTINCT ON (d.type) d.type, d.check_status
+                   FROM documents AS d
+                   WHERE d.application_ref = a.ref
+                   ORDER BY d.type, d.created_at DESC
+               ) AS latest
+               WHERE latest.check_status IN ('received', 'problem')
            ) AS documents_received
     FROM applications AS a
     JOIN customers AS c ON c.id = a.customer_id
@@ -106,6 +111,27 @@ class PostgresApplicationRepository:
                 for application in (_application(row) for row in rows)
                 if names_match(name, application.name)
             )
+
+    def clear_blocker(self, ref: str) -> Application:
+        return self._with_fallback(
+            self._clear_blocker, self._offline.clear_blocker, ref
+        )
+
+    def _clear_blocker(self, ref: str) -> Application:
+        query = """
+            WITH updated AS (
+                UPDATE applications
+                SET blocker = NULL,
+                    status = CASE WHEN status = 'Documents required'
+                                  THEN 'In review' ELSE status END
+                WHERE ref = :ref RETURNING *
+            )
+        """ + _SELECT.replace("FROM applications AS a", "FROM updated AS a")
+        with self._engine().begin() as connection:
+            row = connection.execute(text(query), {"ref": ref}).mappings().one_or_none()
+            if row is None:
+                raise KeyError("Application unavailable")
+            return _application(row)
 
     def update_appointment(self, ref: str, slot: str) -> Application:
         return self._with_fallback(

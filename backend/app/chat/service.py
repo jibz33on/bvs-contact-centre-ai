@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from uuid import UUID, uuid4
 
+from app.cases.application import Application
 from app.cases.applications import ApplicationRepository, InMemoryApplicationRepository
 from app.chat import edge_cases, upload_turn
 from app.chat.fast_replies import fast_reply
@@ -21,10 +22,12 @@ from app.chat.schemas import (
     MemoryOut,
     ReplyMeta,
 )
-from app.chat.session_store import ChatSession, ChatTurn, SessionStore
+from app.chat.session_store import ChatSession, ChatTurn, SessionStore, UploadOffer
 from app.chat.triage import REPLY_HOURS
 from app.chat.understanding import understand, understand_with_rules
-from app.documents.service import DocumentIntake
+from app.documents.passport_check import PassportChecker
+from app.documents.passport_rules import Verdict
+from app.documents.service import DocumentIntake, Received, UploadOutcome
 from app.documents.upload_gate import IncomingFile
 from app.integrations.acknowledgement import Acknowledgement, AcknowledgementSender
 from app.tickets.repository import (
@@ -124,11 +127,16 @@ class ChatService:
         )
         return response
 
+    @property
+    def applications(self) -> ApplicationRepository:
+        return self._repository
+
     def handle_upload(
         self,
         session_id: str,
         files: Sequence[IncomingFile],
         intake: DocumentIntake,
+        checker: PassportChecker | None = None,
     ) -> ChatResponse | None:
         """A file sent from the chat's upload button. None when this chat has no open
         upload offer: like a receptionist, only an expected document is taken."""
@@ -139,8 +147,9 @@ class ChatService:
                 return None
             outcome = intake.receive(offer.ref, offer.document, files)
             application = self._repository.find(offer.ref)
+            verdict = _check_passport(checker, offer, outcome, application)
             result = upload_turn.after_upload(
-                session.memory, offer, outcome, application
+                session.memory, offer, outcome, application, verdict
             )
             message = upload_turn.customer_line(len(files))
             result, ticket = self._persist_ticket(session, result, message)
@@ -246,8 +255,16 @@ class ChatService:
                             and not session.acknowledgement_submitted,
                         )
                     )
+                    # The saved ticket wins (e.g. an urgent ticket keeps its route).
                     actions[index] = action.model_copy(
                         update={
+                            "reason": ticket.reason,
+                            "category": ticket.category,
+                            "priority": ticket.priority,
+                            "team": ticket.team,
+                            "rule": ticket.rule,
+                            "why": ticket.why,
+                            "next_action": ticket.next_action,
                             "ticket_number": ticket.number,
                             "created_at": ticket.created_at.isoformat(),
                             "due_at": ticket.due_at.isoformat()
@@ -353,4 +370,25 @@ def _response(session_id: str, result: PolicyResult, is_new: bool) -> ChatRespon
             latency_ms=result.reply_latency_ms,
             new_session=is_new,
         ),
+    )
+
+
+def _check_passport(
+    checker: PassportChecker | None,
+    offer: UploadOffer,
+    outcome: UploadOutcome,
+    application: Application | None,
+) -> Verdict | None:
+    """Read and decide a saved passport straight away; None when there's nothing to
+    check (other documents, a failed upload, or checking switched off)."""
+    if checker is None or application is None or offer.document != "passport":
+        return None
+    if not isinstance(outcome, Received):
+        return None
+    front = (offer.front.upload_id, offer.front.keys) if offer.front else None
+    return checker.check(
+        application,
+        outcome,
+        front,
+        can_ask_back_page=outcome.is_single_image and not offer.is_back_page,
     )

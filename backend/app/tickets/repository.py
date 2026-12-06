@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from threading import Lock
+from types import MappingProxyType
 from typing import Any, Protocol
 from uuid import uuid4
 
@@ -100,6 +101,13 @@ class Ticket:
         )
 
 
+# A later, more specific handoff re-routes an open chat ticket (one per chat), unless
+# it is already urgent travel. Values are the event text.
+UPGRADING_REASONS = MappingProxyType(
+    {"urgent-travel": "Urgent travel", "document-check": "Passport check"}
+)
+
+
 def new_ticket(draft: TicketDraft, number: str) -> Ticket:
     now = datetime.now(UTC)
     action = draft.action
@@ -112,6 +120,7 @@ def new_ticket(draft: TicketDraft, number: str) -> Ticket:
         "new-enquiry": "New enquiry from chat",
         "case-lookup": "Find an application (no reference)",
         "upload-failed": "Customer couldn't upload a document",
+        "document-check": "Passport needs a person to check",
     }
     return Ticket(
         id=str(uuid4()),
@@ -192,7 +201,7 @@ class InMemoryTicketRepository:
                         ),
                     )
                 if (
-                    draft.action.reason == "urgent-travel"
+                    draft.action.reason in UPGRADING_REASONS
                     and existing.reason != "urgent-travel"
                     and existing.status == "Open"
                 ):
@@ -200,6 +209,8 @@ class InMemoryTicketRepository:
                     now = datetime.now(UTC)
                     ticket = replace(
                         existing,
+                        application_ref=draft.application_ref
+                        or existing.application_ref,
                         reason=action.reason,
                         category=action.category,
                         priority=action.priority,
@@ -219,7 +230,8 @@ class InMemoryTicketRepository:
                         events=(
                             *existing.events,
                             {
-                                "text": f"Urgent travel → {action.team}, {action.priority}",
+                                "text": f"{UPGRADING_REASONS[action.reason]} → "
+                                f"{action.team}, {action.priority}",
                                 "at": now.isoformat(),
                             },
                         ),

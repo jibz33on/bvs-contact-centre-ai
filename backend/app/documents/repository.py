@@ -1,12 +1,12 @@
 """Where an upload is recorded: one row per upload in the documents table.
 
-The row links the files in S3 to the application. Pieces 2 and 3 add what was read
-and the check result; piece 1 only records that the files were received.
+The row links the files in S3 to the application. After the passport check, the row
+holds what was read and the result (extracted_fields) and its check_status.
 """
 
 import json
-from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import asdict, dataclass, replace
 from typing import Literal, Protocol
 from uuid import UUID
 
@@ -16,7 +16,11 @@ from app.chat.document_request import DocumentKind
 from app.documents.upload_gate import FileKind
 from app.integrations.db import get_engine
 
-UploadStatus = Literal["received"]
+# received: saved, not checked automatically · incomplete: waiting for the back page ·
+# good · problem: staff review · expired: needs a renewed passport · unreadable.
+UploadStatus = Literal[
+    "received", "incomplete", "good", "problem", "expired", "unreadable"
+]
 
 
 @dataclass(frozen=True)
@@ -38,6 +42,9 @@ class DocumentUpload:
 
 class DocumentRepository(Protocol):
     def add(self, upload: DocumentUpload) -> None: ...
+    def record_check(
+        self, ids: Sequence[UUID], status: UploadStatus, result: Mapping[str, object]
+    ) -> None: ...
 
 
 class InMemoryDocumentRepository:
@@ -45,15 +52,34 @@ class InMemoryDocumentRepository:
 
     def __init__(self) -> None:
         self.uploads: tuple[DocumentUpload, ...] = ()
+        self.results: dict[UUID, Mapping[str, object]] = {}
 
     def add(self, upload: DocumentUpload) -> None:
         self.uploads = (*self.uploads, upload)
+
+    def record_check(
+        self, ids: Sequence[UUID], status: UploadStatus, result: Mapping[str, object]
+    ) -> None:
+        self.uploads = tuple(
+            replace(upload, status=status) if upload.id in ids else upload
+            for upload in self.uploads
+        )
+        self.results = {**self.results, **{upload_id: result for upload_id in ids}}
 
 
 INSERT = text(
     """
     INSERT INTO documents (id, application_ref, type, s3_key, files, check_status)
     VALUES (:id, :application_ref, :type, :s3_key, CAST(:files AS jsonb), :status)
+    """
+)
+
+
+RECORD_CHECK = text(
+    """
+    UPDATE documents
+    SET check_status = :status, extracted_fields = CAST(:result AS jsonb)
+    WHERE id = ANY(:ids)
     """
 )
 
@@ -74,4 +100,13 @@ class PostgresDocumentRepository:
                     "files": json.dumps([asdict(file) for file in upload.files]),
                     "status": upload.status,
                 },
+            )
+
+    def record_check(
+        self, ids: Sequence[UUID], status: UploadStatus, result: Mapping[str, object]
+    ) -> None:
+        with self._engine().begin() as connection:
+            connection.execute(
+                RECORD_CHECK,
+                {"ids": list(ids), "status": status, "result": json.dumps(result)},
             )

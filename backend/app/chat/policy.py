@@ -37,7 +37,7 @@ from app.chat.session_store import (
     UploadOffer,
 )
 from app.chat.slots import earlier_slots, free_slots, handle_slot_reply
-from app.chat.triage import reply_within, triage
+from app.chat.triage import DOCUMENT_TRIAGE, reply_within, triage
 from app.chat.understanding import INTENT_LABELS, Understanding
 from app.knowledge.faq import match_faqs
 
@@ -574,6 +574,25 @@ def _is_received(turn: Turn, application: Application) -> bool:
         UploadOffer(application.ref, document) in turn.memory.documents_received
         or document in application.documents_received
     )
+
+
+def flag_document(
+    turn: Turn, application: Application | None, check: str
+) -> tuple[EscalateAction, SessionMemory]:
+    """A passport a person must look at: a ticket for the right team, without changing
+    what the customer is told (the reply comes from the upload turn)."""
+    result = DOCUMENT_TRIAGE[check]
+    action = EscalateAction(
+        reason="document-check",
+        category=result.category,
+        priority=result.priority,
+        team=result.team,
+        rule=result.rule,
+        why=result.why,
+        next_action=result.next_action,
+    )
+    escalation = Escalation("document-check", result.team, result.priority)
+    return action, replace(turn.memory, escalation=escalation)
 
 
 def escalate_upload_failure(

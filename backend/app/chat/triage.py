@@ -124,6 +124,53 @@ GENERAL_TRIAGE = MappingProxyType(
 )
 
 
+# A passport that read fine but needs a person: the problem decides team and priority.
+DOCUMENT_TRIAGE = MappingProxyType(
+    {
+        "name_mismatch": TriageResult(
+            "Document check",
+            "High",
+            "Visa team",
+            "Passport name differs from the case → Visa team, High",
+            "The name on the uploaded passport doesn't match the application.",
+            "Check the passport against the application",
+        ),
+        "mrz_mismatch": TriageResult(
+            "Document check",
+            "High",
+            "Visa team",
+            "Passport MRZ differs from the printed page → Visa team, High",
+            "The passport's machine-readable lines don't match its printed details.",
+            "Check the passport by hand",
+        ),
+        "page_mismatch": TriageResult(
+            "Document check",
+            "High",
+            "Visa team",
+            "Passport pages show different details → Visa team, High",
+            "Two uploaded passport pages show different details.",
+            "Check that both pages are from the same passport",
+        ),
+        "missing_number": TriageResult(
+            "Document check",
+            "Medium",
+            "Visa team",
+            "Passport number missing → Visa team, Medium",
+            "No passport number was found on the uploaded passport.",
+            "Check the passport and ask the customer if needed",
+        ),
+        "expiring": TriageResult(
+            "Document check",
+            "Medium",
+            "Front desk",
+            "Passport expired or under 6 months → Front desk, Medium",
+            "The passport has expired or expires within 6 months.",
+            "Help the customer send a valid passport",
+        ),
+    }
+)
+
+
 def triage(
     reason: EscalationReason, text: str, application: Application | None
 ) -> TriageResult:

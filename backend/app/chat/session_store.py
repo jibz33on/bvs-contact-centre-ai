@@ -59,6 +59,14 @@ class ApplicationLookup:
 
 
 @dataclass(frozen=True)
+class FrontPage:
+    """The upload a back page belongs to, so both are read together."""
+
+    upload_id: str
+    keys: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class UploadOffer:
     """The receptionist's note: this chat may upload this document for this application."""
 
@@ -66,6 +74,7 @@ class UploadOffer:
     document: DocumentKind
     # Open again after one passport photo, just for its back page.
     is_back_page: bool = False
+    front: FrontPage | None = None
 
 
 @dataclass(frozen=True)

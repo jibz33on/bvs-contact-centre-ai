@@ -493,6 +493,60 @@ def upload_rejected(reason: str, file_name: str | None) -> str:
 ADD_BACK_PAGE = "If you have the back page too, you can add it here:"
 
 
+def _thanks_sentence(first_name: str | None) -> str:
+    return f"Thanks, {first_name}." if first_name else "Thanks."
+
+
+def _sorry_start(first_name: str | None) -> str:
+    return f"Sorry, {first_name}," if first_name else "Sorry,"
+
+
+def passport_good(first_name: str | None, whose: str) -> str:
+    application = "Your" if whose == "your" else "The"
+    return (
+        f"{_thanks_sentence(first_name)} I've checked {whose} passport and it's all in order ✓ "
+        f"{application} application can now move ahead."
+    )
+
+
+def passport_under_review(first_name: str | None, whose: str) -> str:
+    return (
+        f"{_thanks_sentence(first_name)} I've received {whose} passport. Our team will review "
+        "it and get back to you."
+    )
+
+
+def passport_expiring(first_name: str | None) -> str:
+    return (
+        f"{_thanks_sentence(first_name)} It looks like this passport has expired or expires "
+        "within 6 months. We need a passport that's valid for at least 6 more months. "
+        "If you have a renewed one, you can upload it here:"
+    )
+
+
+def passport_needs_back_page(first_name: str | None) -> str:
+    return (
+        f"{_thanks_sentence(first_name)} I've saved this page, but some details aren't on it. "
+        "They may be on the back. Could you add the back page?"
+    )
+
+
+def passport_unreadable(first_name: str | None) -> str:
+    return (
+        f"{_sorry_start(first_name)} I couldn't read that clearly. Could you upload a clearer "
+        "photo of the passport's photo page, with the two lines of code at the bottom "
+        "showing?"
+    )
+
+
+def passport_wrong_document(first_name: str | None, is_back_page: bool) -> str:
+    page = "back page" if is_back_page else "photo page"
+    return (
+        f"{_sorry_start(first_name)} that doesn't look like a passport page. Could you upload "
+        f"the passport's {page}?"
+    )
+
+
 def back_page_received(
     first_name: str | None, whose: str, document: DocumentKind
 ) -> str:

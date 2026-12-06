@@ -5,7 +5,14 @@ import { RichText } from '../../ui/RichText'
 const WELCOME =
   "Hi! I'm the virtual assistant. I can check your application, tell you what's missing, move an appointment or answer a question. If I can't help, I'll pass you to a person with everything you've told me."
 
-export function MessageList({ messages, sendingText }: { messages: ChatMessage[]; sendingText?: string | null }) {
+interface MessageListProps {
+  messages: ChatMessage[]
+  sendingText?: string | null
+  /** While an upload is being checked the assistant is reading, not typing. */
+  isChecking?: boolean
+}
+
+export function MessageList({ messages, sendingText, isChecking = false }: MessageListProps) {
   const end = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -34,8 +41,8 @@ export function MessageList({ messages, sendingText }: { messages: ChatMessage[]
             {sendingText}
           </p>
           <p className="msg msg-ai msg-typing">
-            <span className="sr-only">The assistant is typing</span>
-            <span aria-hidden="true">typing…</span>
+            <span className="sr-only">{isChecking ? 'The assistant is checking your document' : 'The assistant is typing'}</span>
+            <span aria-hidden="true">{isChecking ? 'checking your document…' : 'typing…'}</span>
           </p>
         </div>
       )}

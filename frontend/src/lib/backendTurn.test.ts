@@ -162,6 +162,27 @@ describe('backendTurn', () => {
     expect(turn.memory.ticketId).toBe('1050')
   })
 
+  it('records a passport check ticket with its own subject and team', () => {
+    const escalate = {
+      type: 'escalate' as const,
+      ticketNumber: '1051',
+      reason: 'document-check' as const,
+      category: 'Document check',
+      priority: 'High' as const,
+      team: 'Visa team' as const,
+      rule: 'Passport name differs from the case → Visa team, High',
+      why: "The name on the uploaded passport doesn't match the application.",
+      nextAction: 'Check the passport against the application',
+    }
+
+    const turn = backendTurn({ ...base, response: reply({ actions: [escalate] }) })
+
+    expect(turn.memory.ticketId).toBe('1051')
+    const created = turn.actions.find((a) => a.type === 'ticketCreated')
+    expect(created && 'ticket' in created && created.ticket.subject).toMatch(/^Passport needs a person to check/)
+    expect(created && 'ticket' in created && created.ticket.team).toBe('Visa team')
+  })
+
   it('keeps offered slots so a tapped slot can be recognised', () => {
     const turn = backendTurn({
       ...base,

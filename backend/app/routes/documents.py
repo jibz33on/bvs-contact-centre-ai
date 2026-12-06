@@ -12,6 +12,9 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 
 from app.chat.schemas import ChatResponse
 from app.chat.service import ChatService
+from app.config import get_settings
+from app.documents.passport_check import PassportChecker
+from app.documents.passport_reader import nova_passport_reader
 from app.documents.repository import PostgresDocumentRepository
 from app.documents.service import DocumentIntake
 from app.documents.upload_gate import MAX_FILE_BYTES, MAX_FILES, IncomingFile
@@ -46,6 +49,35 @@ def get_document_intake() -> DocumentIntake:
         ) from None
 
 
+@lru_cache
+def _checker(chat: ChatService) -> PassportChecker | None:
+    settings = get_settings()
+    if not settings.document_check_enabled:
+        return None
+    reader = nova_passport_reader(
+        settings.aws_region,
+        settings.document_check_model,
+        settings.document_check_timeout_seconds,
+    )
+    return PassportChecker(
+        reader,
+        get_document_storage(),
+        PostgresDocumentRepository(),
+        chat.applications,
+        settings.document_check_model,
+    )
+
+
+def get_passport_checker(
+    chat: Annotated[ChatService, Depends(get_chat_service)],
+) -> PassportChecker | None:
+    """None (uploads are just "received") when checking is off or can't be set up."""
+    try:
+        return _checker(chat)
+    except StorageConfigError:
+        return None
+
+
 def limit_request_size(request: Request) -> None:
     """Refuse an oversized body from its header, before the form is parsed."""
     length = request.headers.get("content-length")
@@ -68,9 +100,10 @@ def upload_documents(
     files: Annotated[list[UploadFile], File()],
     chat: Annotated[ChatService, Depends(get_chat_service)],
     intake: Annotated[DocumentIntake, Depends(get_document_intake)],
+    checker: Annotated[PassportChecker | None, Depends(get_passport_checker)],
 ) -> ChatResponse:
-    """Sync on purpose, like /chat: S3 and the database are blocking calls."""
-    response = chat.handle_upload(str(session_id), _read(files), intake)
+    """Sync on purpose, like /chat: S3, Nova and the database are blocking calls."""
+    response = chat.handle_upload(str(session_id), _read(files), intake, checker)
     if response is None:
         raise HTTPException(status_code=409, detail=NO_OFFER)
     return response

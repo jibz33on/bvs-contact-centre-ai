@@ -21,6 +21,7 @@ export type EscalationReason =
   | 'new-enquiry'
   | 'case-lookup'
   | 'upload-failed'
+  | 'document-check'
 
 /** The documents the chat can ask a customer to upload. */
 export type DocumentKind = 'passport' | 'visa-copy' | 'emirates-id'

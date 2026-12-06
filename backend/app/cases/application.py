@@ -17,5 +17,7 @@ class Application:
     appointment: str | None = None
     travel_date: str | None = None
     days_open: int | None = None
-    # Document types the customer sent that are saved but not yet checked.
+    # Document types whose newest upload is with our team: saved but not checked, or a
+    # problem staff are reviewing. A good one clears the blocker instead; one that is
+    # expired, unreadable or still waiting for its back page is still missing.
     documents_received: tuple[str, ...] = ()

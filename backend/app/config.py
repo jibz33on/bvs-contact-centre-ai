@@ -55,6 +55,12 @@ class Settings(BaseSettings):
     chat_reply_timeout_seconds: int = Field(default=5, ge=1)
     chat_reply_history_messages: int = Field(default=6, ge=0)
 
+    # Passport check after upload: Nova Pro reads (one attempt, hard deadline), the rules
+    # decide. Off, or past the deadline, the upload is simply "received" for staff.
+    document_check_enabled: bool = True
+    document_check_model: str = "amazon.nova-pro-v1:0"
+    document_check_timeout_seconds: int = Field(default=20, ge=1)
+
     # Optional local n8n acknowledgement delivery. Empty URL disables sending.
     n8n_ack_webhook_url: str = ""
     n8n_webhook_secret: SecretStr = SecretStr("")

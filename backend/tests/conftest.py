@@ -12,6 +12,7 @@ from app.chat.session_store import InMemorySessionStore
 from app.config import get_settings
 from app.main import app
 from app.routes import chat
+from app.routes import documents as documents_route
 
 RATE_LIMIT = 3
 
@@ -26,11 +27,13 @@ def no_real_nova(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Unit tests never reach Bedrock, even through the real chat dependencies."""
     monkeypatch.setenv("CHAT_NOVA_ENABLED", "false")
     monkeypatch.setenv("CHAT_REPLY_ENABLED", "false")
+    monkeypatch.setenv("DOCUMENT_CHECK_ENABLED", "false")
     caches = (
         get_settings,
         chat.get_chat_nova,
         chat.get_chat_responder,
         chat.get_chat_service,
+        documents_route._checker,
     )
     for cached in caches:
         cached.cache_clear()

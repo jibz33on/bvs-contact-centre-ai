@@ -41,6 +41,10 @@ class Received:
     file_count: int
     # One photo or scan (not a PDF) may be only one side of a two-sided document.
     is_single_image: bool = False
+    upload_id: UUID | None = None
+    # What was saved, kept for the passport check (no second trip to S3).
+    files: tuple[AcceptedFile, ...] = ()
+    keys: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -97,7 +101,14 @@ class DocumentIntake:
             return NotSaved()
         logger.info("document upload received files=%d", len(stored))
         is_single_image = len(stored) == 1 and stored[0].kind != "pdf"
-        return Received(document, len(stored), is_single_image)
+        return Received(
+            document,
+            len(stored),
+            is_single_image,
+            upload_id,
+            tuple(checked),
+            tuple(file.key for file in stored),
+        )
 
     def _store(
         self,

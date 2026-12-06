@@ -1,16 +1,20 @@
 """POST /api/documents: files from the chat's upload button, as a chat turn."""
 
 from collections.abc import Iterator
+from dataclasses import replace
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.documents.passport_check import PassportChecker
 from app.documents.repository import InMemoryDocumentRepository
 from app.documents.service import DocumentIntake
 from app.main import app
 from app.routes import documents
+from app.routes.chat import get_chat_service
 from tests import document_files as files
+from tests.passport_samples import GOOD, page
 from tests.test_document_intake import FakeStorage
 
 pytestmark = pytest.mark.unit
@@ -138,3 +142,23 @@ def test_uploads_are_unavailable_without_a_bucket(
 
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "uploads_unavailable"
+
+
+def test_the_endpoint_checks_a_passport_when_a_checker_is_set_up(
+    client: TestClient, storage: FakeStorage
+) -> None:
+    owner_page = page(replace(GOOD, full_name="OMAR HADDAD"), None)
+    checker = PassportChecker(
+        type("Reader", (), {"read": lambda self, upload: (owner_page,)})(),
+        storage,
+        InMemoryDocumentRepository(),
+        get_chat_service().applications,
+        "nova-test",
+    )
+    app.dependency_overrides[documents.get_passport_checker] = lambda: checker
+    session = offered_session(client)
+
+    response = upload(client, session, ("front.jpg", files.jpeg(), "image/jpeg"))
+
+    assert response.status_code == 200
+    assert "I've checked your passport" in response.json()["reply"]

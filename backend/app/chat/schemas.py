@@ -24,6 +24,7 @@ EscalationReason = Literal[
     "new-enquiry",
     "case-lookup",
     "upload-failed",
+    "document-check",
 ]
 
 

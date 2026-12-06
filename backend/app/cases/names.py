@@ -17,7 +17,7 @@ def _words(name: str) -> list[str]:
     return re.sub(r"[^\w\s'-]", " ", name.casefold()).split()
 
 
-def _within_one_edit(typed: str, stored: str) -> bool:
+def within_one_edit(typed: str, stored: str) -> bool:
     """True when one insertion, deletion or substitution turns typed into stored."""
     if abs(len(typed) - len(stored)) > MAX_FIRST_NAME_EDITS:
         return False
@@ -48,5 +48,5 @@ def names_match(typed: str, stored: str) -> bool:
         return False
     first, stored_first = typed_words[0], stored_words[0]
     return min(len(first), len(stored_first)) >= MIN_FORGIVING_LENGTH and (
-        _within_one_edit(first, stored_first)
+        within_one_edit(first, stored_first)
     )

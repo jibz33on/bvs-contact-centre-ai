@@ -9,6 +9,9 @@ from app.cases.application import Application
 from app.cases.demo_data import DEMO_APPLICATIONS as APPLICATIONS
 from app.cases.names import names_match
 
+# Waiting only on documents: once they're in, the case is in review.
+UNBLOCKED_STATUS = {"Documents required": "In review"}
+
 
 class ApplicationRepository(Protocol):
     @property
@@ -20,6 +23,7 @@ class ApplicationRepository(Protocol):
 
     def find(self, ref: str) -> Application | None: ...
     def update_appointment(self, ref: str, slot: str) -> Application: ...
+    def clear_blocker(self, ref: str) -> Application: ...
 
 
 class InMemoryApplicationRepository:
@@ -49,5 +53,14 @@ class InMemoryApplicationRepository:
     def update_appointment(self, ref: str, slot: str) -> Application:
         with self._lock:
             updated = replace(self._applications[ref], appointment=slot)
+            self._applications[ref] = updated
+            return updated
+
+    def clear_blocker(self, ref: str) -> Application:
+        """The missing document arrived and passed its check."""
+        with self._lock:
+            current = self._applications[ref]
+            status = UNBLOCKED_STATUS.get(current.status, current.status)
+            updated = replace(current, blocker=None, status=status)
             self._applications[ref] = updated
             return updated

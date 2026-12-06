@@ -14,7 +14,7 @@ const FULL_SCREEN = '(max-width: 720px)'
 const STARTER_CHIPS: Chip[] = [SAMPLE_CHIPS.aisha, SAMPLE_CHIPS.status, SAMPLE_CHIPS.reschedule, SAMPLE_CHIPS.fees]
 
 export function ChatWidget({ onClose }: { onClose: () => void }) {
-  const { chat, ticket, send, upload, uploadFiles, markRead, sendingText } = useChat()
+  const { chat, ticket, send, upload, uploadFiles, markRead, sendingText, isChecking } = useChat()
   const isSending = sendingText !== null
   const [draft, setDraft] = useState('')
   const input = useRef<HTMLInputElement>(null)
@@ -78,7 +78,7 @@ export function ChatWidget({ onClose }: { onClose: () => void }) {
       </header>
       <p className="small muted">This is a demo. Please don't enter real personal information.</p>
       <CaseStrip memory={chat.memory} ticket={ticket} />
-      <MessageList messages={chat.messages} sendingText={sendingText} />
+      <MessageList messages={chat.messages} sendingText={sendingText} isChecking={isChecking} />
       {chips.length > 0 && (
         <div className="chips">
           {chips.map((chip) => (

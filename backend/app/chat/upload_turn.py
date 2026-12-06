@@ -10,12 +10,13 @@ from dataclasses import replace
 from app.cases.applications import Application
 from app.chat import templates, third_party
 from app.chat.document_request import DOCUMENT_LABELS
-from app.chat.policy import escalate_upload_failure
+from app.chat.policy import escalate_upload_failure, flag_document
 from app.chat.policy_result import PolicyResult, Turn
 from app.chat.schemas import RequestUploadAction, Understood
-from app.chat.session_store import SessionMemory, UploadOffer
+from app.chat.session_store import FrontPage, SessionMemory, UploadOffer
 from app.chat.third_party import speaker_first_name
 from app.chat.understanding import INTENT_LABELS
+from app.documents.passport_rules import Verdict
 from app.documents.service import NotSaved, Received, Rejected, UploadOutcome
 
 MAX_FAILED_UPLOADS = 3
@@ -30,8 +31,15 @@ def remember_offer(result: PolicyResult) -> PolicyResult:
     if offers:
         last = offers[-1]
         offer = UploadOffer(last.ref, last.document, last.page == "back")
-        if offer != memory.upload_offer:  # same offer: keep counting failed tries
-            memory = replace(memory, upload_offer=offer, upload_failures=())
+        previous = memory.upload_offer
+        if offer != previous:
+            # Failed tries count for one case and document, even across a reopened offer.
+            is_new = previous is not None and (previous.ref, previous.document) != (
+                offer.ref,
+                offer.document,
+            )
+            failures = () if is_new else memory.upload_failures
+            memory = replace(memory, upload_offer=offer, upload_failures=failures)
     elif memory.upload_offer and memory.upload_offer.ref != memory.ref:
         memory = replace(memory, upload_offer=None, upload_failures=())
     return result if memory is result.memory else replace(result, memory=memory)
@@ -53,13 +61,18 @@ def after_upload(
     offer: UploadOffer,
     outcome: UploadOutcome,
     application: Application | None,
+    verdict: Verdict | None = None,
 ) -> PolicyResult:
     turn = Turn(UPLOADED, memory)
     button = (_button(offer),)
     facts = {"ref": offer.ref, "document": DOCUMENT_LABELS[offer.document]}
     match outcome:
+        case Received() if verdict is not None and verdict.outcome != "not_checked":
+            return _checked(turn, offer, outcome, verdict, application, facts)
         case Received():
-            return _received(turn, offer, outcome, application, facts)
+            # A verdict here means our check failed: received, but strikes stay.
+            keeps_strikes = verdict is not None
+            return _received(turn, offer, outcome, application, facts, keeps_strikes)
         case NotSaved():
             return turn.answer(
                 "upload_rejected", templates.UPLOAD_NOT_SAVED, facts, (), button
@@ -90,6 +103,7 @@ def _received(
     outcome: Received,
     application: Application | None,
     facts: dict[str, str],
+    keeps_strikes: bool = False,
 ) -> PolicyResult:
     """Say it arrived. One passport photo may be just the front, so the offer stays
     open once more for the back page; everything else closes it."""
@@ -103,9 +117,16 @@ def _received(
         and outcome.is_single_image
         and not offer.is_back_page
     )
-    back_offer = replace(offer, is_back_page=True) if wants_back else None
+    back_offer = (
+        replace(offer, is_back_page=True, front=_front_page(outcome))
+        if wants_back
+        else None
+    )
     done = replace(
-        memory, upload_offer=back_offer, upload_failures=(), documents_received=received
+        memory,
+        upload_offer=back_offer,
+        upload_failures=memory.upload_failures if keeps_strikes else (),
+        documents_received=received,
     )
     first_name = speaker_first_name(done)
     whose = _whose(done, application)
@@ -124,6 +145,102 @@ def _received(
         (),
         (_button(back_offer),),
     )
+
+
+def _checked(
+    turn: Turn,
+    offer: UploadOffer,
+    received: Received,
+    verdict: Verdict,
+    application: Application | None,
+    facts: dict[str, str],
+) -> PolicyResult:
+    """The passport was read and decided: one reply, the right next step."""
+    memory = turn.memory
+    first = speaker_first_name(memory)
+    whose = _whose(memory, application)
+    kept = _with_received(memory, offer)
+    match verdict.outcome:
+        case "good":
+            done = replace(kept, upload_offer=None, upload_failures=())
+            return replace(turn, memory=done).answer(
+                "passport_good", templates.passport_good(first, whose), facts
+            )
+        case "problem":
+            action, flagged = flag_document(
+                replace(turn, memory=kept), application, verdict.problem or ""
+            )
+            done = replace(flagged, upload_offer=None, upload_failures=())
+            return replace(turn, memory=done).answer(
+                "passport_review",
+                templates.passport_under_review(first, whose),
+                facts,
+                (),
+                (action,),
+            )
+        case "expiring":
+            action, flagged = flag_document(turn, application, "expiring")
+            renewed = UploadOffer(offer.ref, offer.document)
+            done = replace(flagged, upload_offer=renewed, upload_failures=())
+            return replace(turn, memory=done).answer(
+                "passport_expiring",
+                templates.passport_expiring(first),
+                facts,
+                (),
+                (action, _button(renewed)),
+            )
+        case "needs_back_page":
+            back = UploadOffer(offer.ref, offer.document, True, _front_page(received))
+            # Not "received" yet: until the back page arrives the passport is missing.
+            waiting = replace(memory, upload_offer=back)
+            return replace(turn, memory=waiting).answer(
+                "passport_back_page",
+                templates.passport_needs_back_page(first),
+                facts,
+                (),
+                (_button(back),),
+            )
+    return _retry(turn, offer, verdict, application, facts)
+
+
+def _retry(
+    turn: Turn,
+    offer: UploadOffer,
+    verdict: Verdict,
+    application: Application | None,
+    facts: dict[str, str],
+) -> PolicyResult:
+    """Unreadable or not a passport: try again; 3 failed tries reach a person."""
+    first = speaker_first_name(turn.memory)
+    failures = (*turn.memory.upload_failures, verdict.outcome)
+    if len(failures) >= MAX_FAILED_UPLOADS:
+        still = f"{_sorry(first)} I still couldn't read a passport page there."
+        return _hand_to_front_desk(turn, offer, failures, still, application)
+    ask = (
+        templates.passport_wrong_document(first, offer.is_back_page)
+        if verdict.outcome == "wrong_document"
+        else templates.passport_unreadable(first)
+    )
+    tried = replace(turn, memory=replace(turn.memory, upload_failures=failures))
+    return tried.answer("passport_retry", ask, facts, (), (_button(offer),))
+
+
+def _front_page(received: Received) -> FrontPage | None:
+    if received.upload_id is None:
+        return None
+    return FrontPage(received.upload_id.hex, received.keys)
+
+
+def _sorry(first: str | None) -> str:
+    return f"Sorry, {first}," if first else "Sorry,"
+
+
+def _with_received(memory: SessionMemory, offer: UploadOffer) -> SessionMemory:
+    """Remember the passport arrived for this case (in this chat)."""
+    arrived = UploadOffer(offer.ref, offer.document)
+    if arrived in memory.documents_received:
+        return memory
+    return replace(memory, documents_received=(*memory.documents_received, arrived))
 
 
 def _whose(memory: SessionMemory, application: Application | None) -> str:

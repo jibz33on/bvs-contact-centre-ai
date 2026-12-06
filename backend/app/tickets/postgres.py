@@ -17,6 +17,7 @@ from sqlalchemy import Engine, text
 from app.chat.templates import mask_email
 from app.integrations.db import get_engine
 from app.tickets.repository import (
+    UPGRADING_REASONS,
     Ticket,
     TicketDraft,
     TicketRepository,
@@ -150,11 +151,12 @@ class PostgresTicketRepository:
             self._event(connection, stored_id, ticket.events[0]["text"], "opened")
             upgraded = connection.execute(
                 text("""UPDATE tickets SET reason = :reason,
+                application_ref = COALESCE(:application_ref, application_ref),
                 category = :category, priority = :priority, team = :team,
                 rule = :rule, why = :why, next_action = :next_action,
                 due_at = LEAST(due_at, :due_at),
                 updated_at = GREATEST(updated_at + INTERVAL '1 microsecond', clock_timestamp())
-                WHERE number = :number AND :reason = 'urgent-travel'
+                WHERE number = :number AND :reason IN ('urgent-travel', 'document-check')
                 AND reason <> 'urgent-travel' AND status = 'Open' RETURNING id"""),
                 {**params, "number": number},
             ).scalar_one_or_none()
@@ -162,8 +164,9 @@ class PostgresTicketRepository:
                 self._event(
                     connection,
                     stored_id,
-                    f"Urgent travel → {ticket.team}, {ticket.priority}",
-                    "urgent-upgrade",
+                    f"{UPGRADING_REASONS[ticket.reason]} → {ticket.team}, "
+                    f"{ticket.priority}",
+                    "urgent-upgrade" if ticket.reason == "urgent-travel" else None,
                 )
 
             claimed = self._prepare_ack(connection, number, draft.send_ack)
