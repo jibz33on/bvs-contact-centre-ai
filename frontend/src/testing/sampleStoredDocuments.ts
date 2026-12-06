@@ -1,7 +1,7 @@
-// Documents already received when the demo starts, newest first.
+// Test-only documents, newest first.
 // Each points at a synthetic sample in sampleDocuments.ts.
 import type { StoredDocument } from '../store/types'
-import { SAMPLE_DOCUMENTS } from './sampleDocuments'
+import { SAMPLE_DOCUMENTS } from '../data/sampleDocuments'
 
 type Seed = Omit<StoredDocument, 'fileName' | 'customer'>
 

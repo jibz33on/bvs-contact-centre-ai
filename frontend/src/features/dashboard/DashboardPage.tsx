@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useSearchParams } from 'react-router'
-import { buildHistory } from '../../data/history'
+import { emptyHistory } from '../../data/history'
 import { briefing } from '../../lib/briefing'
 import { dashboardMetrics, type Period } from '../../lib/metrics'
 import { useCase } from '../../store/caseContext'
@@ -26,7 +26,7 @@ export function DashboardPage() {
   const [params, setParams] = useSearchParams()
   const period: Period = params.get('period') === '30' ? 30 : 7
 
-  const history = useMemo(() => buildHistory(today), [today])
+  const history = useMemo(() => emptyHistory(today), [today])
   const metrics = useMemo(() => dashboardMetrics(history, liveActivity(state, today), period), [history, state, today, period])
   const overdue = state.tickets.filter((t) => isOverdue(t, now)).length
   const escalated = state.tickets.filter(isEscalated).length
@@ -41,7 +41,7 @@ export function DashboardPage() {
     <>
       <PageHeader
         title="Dashboard"
-        subtitle="Sample history plus everything that happens in this demo, live."
+        subtitle="Everything that happens in this demo, live."
         actions={
           <div className="segmented" role="group" aria-label="Period">
             {PERIODS.map((p) => (

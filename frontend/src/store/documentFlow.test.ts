@@ -1,8 +1,9 @@
 // Documents through the store: chat upload → staff view → staff decision → customer.
+import { sampleState } from '../testing/sampleState'
 import { describe, expect, it } from 'vitest'
 import { respond } from '../lib/assistant'
 import { receiveUploads } from '../lib/uploads'
-import { caseReducer, createInitialState } from './caseReducer'
+import { caseReducer } from './caseReducer'
 import { documentGroups, groupForTicket } from './documentSelectors'
 import { allApplications, findTicket } from './selectors'
 import type { CaseState } from './types'
@@ -44,11 +45,11 @@ function send(state: CaseState, sampleIds: string[]): CaseState {
 }
 
 const lastReply = (state: CaseState) => state.chat.messages.at(-1)!.text
-const aishaComplains = () => say(createInitialState(), 'Aisha Khan, BVS-10234. My visa is 2 weeks late, this is unacceptable!')
+const aishaComplains = () => say(sampleState(), 'Aisha Khan, BVS-10234. My visa is 2 weeks late, this is unacceptable!')
 
 describe('document loop', () => {
-  it('offers to send the passport straight after the complaint', () => {
-    expect(aishaComplains().chat.chips[0]).toMatchObject({ label: 'Send my passport copy', upload: ['aisha-passport'] })
+  it('offers no sample documents after the complaint', () => {
+    expect(aishaComplains().chat.chips.some((c) => c.upload)).toBe(false)
   })
 
   it('stops asking for the passport once it has been received', () => {
@@ -86,15 +87,15 @@ describe('document loop', () => {
 
 describe('seed documents', () => {
   it('links groups only to tickets that exist', () => {
-    const groups = documentGroups(createInitialState(), TODAY)
-    const ticketIds = new Set(createInitialState().tickets.map((t) => t.id))
+    const groups = documentGroups(sampleState(), TODAY)
+    const ticketIds = new Set(sampleState().tickets.map((t) => t.id))
 
     for (const g of groups) if (g.ticketId) expect(ticketIds.has(g.ticketId)).toBe(true)
     expect(groups.find((g) => g.customer === 'Noah Reyes')?.ticketId).toBeUndefined()
   })
 
   it('lists the sets that need a person first', () => {
-    const [first] = documentGroups(createInitialState(), TODAY)
+    const [first] = documentGroups(sampleState(), TODAY)
 
     expect(first.summary.status).toBe('needs-review')
   })

@@ -1,6 +1,6 @@
 // What happens when a customer sends documents in the chat: read and check
 // each one, compare them, update the application and ticket, and reply.
-import { CHAT_UPLOADS, SAMPLE_DOCUMENTS } from '../data/sampleDocuments'
+import { SAMPLE_DOCUMENTS } from '../data/sampleDocuments'
 import type { Application, CaseAction, ChatMemory, Chip, StoredDocument, Ticket } from '../store/types'
 import type { DocumentKind } from './chatApi'
 import { createChatTicket } from './chatTickets'
@@ -28,32 +28,13 @@ export interface UploadResult {
 
 const PASSPORT_BLOCKER = 'passport copy'
 
-/** The upload options for a customer, as chat chips. Empty when the demo has none for them. */
-export function uploadChips(ref?: string): Chip[] {
-  return (ref ? (CHAT_UPLOADS[ref] ?? []) : []).map((u) => ({ label: u.label, upload: u.ids }))
-}
-
-const SAMPLE_LABEL: Record<DocumentKind, string> = { passport: 'Passport', 'visa-copy': 'Visa copy', 'emirates-id': 'Emirates ID' }
 const SPOKEN: Record<DocumentKind, string> = { passport: 'passport', 'visa-copy': 'visa copy', 'emirates-id': 'Emirates ID' }
 
-/** The real upload button for the document the backend asked for, then a sample of it
- * as a demo backup when the demo has one for this customer. After one passport photo
- * the button asks for just the back page, with no sample. */
-export function requestedUploadChip(ref: string, document: DocumentKind, page?: 'back' | null): Chip[] {
+/** The upload button for the document the backend asked for. After one passport
+ * photo the button asks for just the back page. */
+export function requestedUploadChip(document: DocumentKind, page?: 'back' | null): Chip[] {
   if (page === 'back') return [{ label: 'Add back page', uploadDocument: document }]
-  const real: Chip = { label: `Upload ${SPOKEN[document]}`, uploadDocument: document }
-  const samples = uploadChips(ref)
-    .filter((c) => c.label === SAMPLE_LABEL[document])
-    .map((c) => ({ ...c, label: `Use a sample ${SPOKEN[document]}` }))
-  return [real, ...samples]
-}
-
-/** One chip that sends the document the application is waiting for, when the demo has it. */
-export function blockerUploadChip(app?: Application): Chip[] {
-  if (!app?.blocker) return []
-  return uploadChips(app.ref)
-    .slice(0, 1)
-    .map((c) => ({ ...c, label: `Send my ${app.blocker}` }))
+  return [{ label: `Upload ${SPOKEN[document]}`, uploadDocument: document }]
 }
 
 const mark = (ok: boolean | null) => (ok ? '✓' : '✕')
@@ -108,12 +89,11 @@ export function receiveUploads(ctx: UploadContext): UploadResult {
 
   const ticketNote = opened ? ` I've opened ticket **#${opened.ticket.id}** for our ${opened.ticket.team}, so a person will follow up.` : ''
   const closing = closingText({ app, ticket, customer, passport, clearsBlocker, results }) + ticketNote
-  const retry = passport?.outcome.status === 'rejected' ? uploadChips(app?.ref).filter((c) => c.label === 'Passport') : []
 
   return {
     customerText: `Sent ${samples.map((s) => s.fileName).join(', ')}`,
     reply: [...lines, '', closing].join('\n'),
-    chips: retry,
+    chips: [],
     actions,
     memory: opened ? { ...memory, ticketId: opened.ticket.id } : memory,
   }

@@ -1,4 +1,4 @@
-// Turns the mock history plus this session's live activity into the numbers the
+// Turns the day-by-day history plus this session's live activity into the numbers the
 // dashboard shows. Pure: the backend can later compute the same shape from the database.
 import { CATEGORIES, REJECTION_REASONS, type DayRecord, type RejectionReason } from '../data/history'
 import type { CheckKind } from './documentChecks'

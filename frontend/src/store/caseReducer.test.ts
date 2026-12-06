@@ -1,27 +1,29 @@
 import { describe, expect, it } from 'vitest'
+import { sampleState } from '../testing/sampleState'
 import { caseReducer, createInitialState } from './caseReducer'
 import type { ActivityEvent, Ticket } from './types'
 
 const event = (id: string): ActivityEvent => ({ id, text: `Event ${id}`, at: '10:00' })
 
 const newTicket = (): Ticket => ({
-  ...createInitialState().tickets[0],
+  ...sampleState().tickets[0],
   id: '1042',
   subject: 'Delayed visa complaint',
   status: 'Open',
 })
 
 describe('createInitialState', () => {
-  it('starts with the seed tickets, no events and nothing seen', () => {
+  it('starts empty: no tickets, documents or events, and nothing seen', () => {
     const state = createInitialState()
 
-    expect(state.tickets.map((t) => t.id)).toEqual(['1041', '1040', '1039', '1038', '1037', '1036'])
+    expect(state.tickets).toEqual([])
+    expect(state.documents).toEqual([])
     expect(state.events).toEqual([])
     expect(state.seenEvents).toBe(0)
   })
 
-  it('only uses the three ticket teams', () => {
-    const teams = new Set(createInitialState().tickets.map((t) => t.team))
+  it('sample tickets only use the three ticket teams', () => {
+    const teams = new Set(sampleState().tickets.map((t) => t.team))
 
     expect([...teams].every((team) => ['Visa team', 'Front desk', 'Finance'].includes(team))).toBe(true)
   })
@@ -29,14 +31,14 @@ describe('createInitialState', () => {
 
 describe('caseReducer', () => {
   it('puts the newest event first', () => {
-    const once = caseReducer(createInitialState(), { type: 'eventLogged', event: event('a') })
+    const once = caseReducer(sampleState(), { type: 'eventLogged', event: event('a') })
     const twice = caseReducer(once, { type: 'eventLogged', event: event('b') })
 
     expect(twice.events.map((e) => e.id)).toEqual(['b', 'a'])
   })
 
   it('marks every current event as seen', () => {
-    const withEvents = caseReducer(createInitialState(), { type: 'eventLogged', event: event('a') })
+    const withEvents = caseReducer(sampleState(), { type: 'eventLogged', event: event('a') })
 
     const seen = caseReducer(withEvents, { type: 'eventsSeen' })
 
@@ -44,14 +46,14 @@ describe('caseReducer', () => {
   })
 
   it('adds a created ticket to the top of the list', () => {
-    const state = caseReducer(createInitialState(), { type: 'ticketCreated', ticket: newTicket() })
+    const state = caseReducer(sampleState(), { type: 'ticketCreated', ticket: newTicket() })
 
     expect(state.tickets[0].id).toBe('1042')
     expect(state.tickets).toHaveLength(7)
   })
 
   it('ignores a ticket that already exists, so a double click cannot create two', () => {
-    const once = caseReducer(createInitialState(), { type: 'ticketCreated', ticket: newTicket() })
+    const once = caseReducer(sampleState(), { type: 'ticketCreated', ticket: newTicket() })
 
     const twice = caseReducer(once, { type: 'ticketCreated', ticket: newTicket() })
 
@@ -59,7 +61,7 @@ describe('caseReducer', () => {
   })
 
   it('updates only the named ticket', () => {
-    const before = createInitialState()
+    const before = sampleState()
 
     const after = caseReducer(before, {
       type: 'ticketUpdated',
@@ -74,7 +76,7 @@ describe('caseReducer', () => {
   })
 
   it('leaves state unchanged when updating an unknown ticket', () => {
-    const before = createInitialState()
+    const before = sampleState()
 
     const after = caseReducer(before, { type: 'ticketUpdated', id: '9999', changes: { status: 'Resolved' } })
 
@@ -82,7 +84,7 @@ describe('caseReducer', () => {
   })
 
   it('never mutates the previous state', () => {
-    const before = createInitialState()
+    const before = sampleState()
     const snapshot = JSON.stringify(before)
 
     caseReducer(before, { type: 'eventLogged', event: event('a') })
@@ -93,24 +95,15 @@ describe('caseReducer', () => {
   })
 
   it('reset brings back the starting state', () => {
-    const changed = caseReducer(createInitialState(), { type: 'ticketCreated', ticket: newTicket() })
+    const changed = caseReducer(sampleState(), { type: 'ticketCreated', ticket: newTicket() })
 
     expect(caseReducer(changed, { type: 'reset' })).toEqual(createInitialState())
-  })
-
-  it('reset with a time starts the sample deadlines from that time', () => {
-    const now = new Date('2026-12-05T10:00:00Z')
-
-    const state = caseReducer(createInitialState(), { type: 'reset', now: now.toISOString() })
-
-    expect(state).toEqual(createInitialState(now))
-    expect(state.tickets.find((t) => t.id === '1040')?.dueAt).toBe('2026-12-05T12:10:00.000Z')
   })
 })
 
 describe('overdue escalation', () => {
   const NOW = new Date('2026-12-05T10:00:00Z')
-  const fresh = () => createInitialState(NOW)
+  const fresh = () => sampleState(NOW)
   const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000).toISOString()
   const ticket = (state: ReturnType<typeof fresh>, id: string) => state.tickets.find((t) => t.id === id)!
 
@@ -158,18 +151,18 @@ describe('overdue escalation', () => {
   })
 })
 
-it('reloads shared tickets after reset while retaining the sample catalogue', () => {
-  const initial = createInitialState()
+it('reloads shared tickets after reset', () => {
+  const initial = sampleState()
   const shared = { ...initial.tickets[0], id: '9001', persistent: true, revision: '2026-12-05T10:00:00+00:00' }
   const loaded = caseReducer(initial, { type: 'sharedTicketsLoaded', tickets: [shared] })
   const reset = caseReducer(loaded, { type: 'reset' })
   const reloaded = caseReducer(reset, { type: 'sharedTicketsLoaded', tickets: [shared] })
   expect(reloaded.tickets.map(ticket => ticket.id)).toContain('9001')
-  expect(reloaded.tickets).toHaveLength(initial.tickets.length + 1)
+  expect(reloaded.tickets).toHaveLength(1)
 })
 
 it('keeps simulated deadlines locally while accepting new shared history', () => {
-  const initial = createInitialState()
+  const initial = sampleState()
   const now = new Date()
   const shared = {
     ...initial.tickets[0], id: '9001', persistent: true,
@@ -189,7 +182,7 @@ it('keeps simulated deadlines locally while accepting new shared history', () =>
 })
 
 it('accepts a real higher priority over a browser simulation and rejects stale staff responses', () => {
-  const initial = createInitialState()
+  const initial = sampleState()
   const shared = { ...initial.tickets[0], id: '9001', persistent: true,
     revision: '2026-12-05T10:00:00+00:00', status: 'Open' as const, priority: 'Low' as const,
     dueAt: new Date(Date.now() + 3600_000).toISOString(), conversation: [],
@@ -204,7 +197,7 @@ it('accepts a real higher priority over a browser simulation and rejects stale s
 })
 
 it('delivers a persisted staff reply to the current chat once', () => {
-  const initial = createInitialState()
+  const initial = sampleState()
   const shared = { ...initial.tickets[0], id: '9001', persistent: true, conversation: [], revision: '2026-12-05T10:00:00+00:00' }
   const loaded = caseReducer(initial, { type: 'sharedTicketsLoaded', tickets: [shared] })
   const current = { ...loaded, chat: { ...loaded.chat, memory: { misunderstood: 0, ticketId: '9001' } } }

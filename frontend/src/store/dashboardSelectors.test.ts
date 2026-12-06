@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { sampleState } from '../testing/sampleState'
 import { caseReducer, createInitialState } from './caseReducer'
 import { liveActivity } from './dashboardSelectors'
 import type { CaseState, Ticket } from './types'
@@ -6,14 +7,14 @@ import type { CaseState, Ticket } from './types'
 const TODAY = new Date('2026-12-04')
 
 const newTicket = (overrides: Partial<Ticket>): Ticket => ({
-  ...createInitialState().tickets[0],
+  ...sampleState().tickets[0],
   id: '1042',
   status: 'Open',
   ...overrides,
 })
 
 describe('liveActivity', () => {
-  it('is empty at the start of the demo, because seed data is already in the history', () => {
+  it('is empty at the start of the demo', () => {
     const live = liveActivity(createInitialState(), TODAY)
 
     expect(live.chat + live.phone + live.email + live.escalated).toBe(0)

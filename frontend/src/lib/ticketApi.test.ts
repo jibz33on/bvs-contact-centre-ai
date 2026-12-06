@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createInitialState } from '../store/caseReducer'
+import { sampleState } from '../testing/sampleState'
+
 import { loadSharedTickets, saveTicketAction } from './ticketApi'
 
 afterEach(() => vi.unstubAllGlobals())
 
 describe('shared ticket API', () => {
   it('loads shared records without a browser-generated number', async () => {
-    const ticket = { ...createInitialState().tickets[0], id: '9001', persistent: true, revision: '2026-12-05T10:00:00+00:00' }
+    const ticket = { ...sampleState().tickets[0], id: '9001', persistent: true, revision: '2026-12-05T10:00:00+00:00' }
     const request = vi.fn().mockResolvedValue(new Response(JSON.stringify([ticket])))
     vi.stubGlobal('fetch', request)
     expect(await loadSharedTickets()).toEqual([ticket])
@@ -14,7 +15,7 @@ describe('shared ticket API', () => {
   })
 
   it('saves staff changes to the existing number and returns the server record', async () => {
-    const ticket = { ...createInitialState().tickets[0], id: '9001', persistent: true, revision: '2026-12-05T10:00:00+00:00', team: 'Finance' }
+    const ticket = { ...sampleState().tickets[0], id: '9001', persistent: true, revision: '2026-12-05T10:00:00+00:00', team: 'Finance' }
     const request = vi.fn().mockResolvedValue(new Response(JSON.stringify(ticket)))
     vi.stubGlobal('fetch', request)
     expect(await saveTicketAction('9001', { team: 'Finance' })).toEqual(ticket)
@@ -36,6 +37,6 @@ it('rejects malformed successful responses before they reach the store', async (
 
 it('keeps simulated ticket numbers separate from database numbers', async () => {
   const { nextTicketId } = await import('./chatTickets')
-  const initial = createInitialState()
+  const initial = sampleState()
   expect(nextTicketId([...initial.tickets, { ...initial.tickets[0], id: '9001', persistent: true }])).toBe('demo-1042')
 })

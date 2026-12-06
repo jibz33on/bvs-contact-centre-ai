@@ -1,26 +1,24 @@
 // The one place where demo state changes. Pure: same input, same output, no mutation.
-import { SEED_DOCUMENTS } from '../data/documents'
-import { SEED_TICKETS, seedTickets } from '../data/tickets'
 import { CALL_SCRIPT } from '../lib/call'
 import { escalation } from '../lib/triage'
 import { clockTime } from '../lib/clock'
 import type { ActivityEvent, CaseAction, CaseState, ChatMessage, ChatState, Priority, Ticket } from './types'
 
 /** Bump when CaseState changes shape, so old saved data is ignored. */
-export const STATE_VERSION = 6
+export const STATE_VERSION = 7
 
 const PRIORITY_RANK: Record<Priority, number> = { Low: 1, Medium: 2, High: 3 }
 
 const EMPTY_CHAT: ChatState = { messages: [], chips: [], memory: { misunderstood: 0 }, unreadReplies: 0 }
 
-/** With `now`, the sample deadlines count from that time; otherwise from page load. */
-export function createInitialState(now?: Date): CaseState {
+/** The demo starts empty: tickets and documents come from real chats. */
+export function createInitialState(): CaseState {
   return {
     version: STATE_VERSION,
-    tickets: now ? seedTickets(now) : [...SEED_TICKETS],
+    tickets: [],
     applicationChanges: {},
     chat: EMPTY_CHAT,
-    documents: [...SEED_DOCUMENTS],
+    documents: [],
     call: { step: 0 },
     events: [],
     seenEvents: 0,
@@ -108,7 +106,7 @@ function skipTime(state: CaseState, hours: number, now: Date): CaseState {
 export function caseReducer(state: CaseState, action: CaseAction): CaseState {
   switch (action.type) {
     case 'reset':
-      return createInitialState(action.now ? new Date(action.now) : undefined)
+      return createInitialState()
 
     case 'overdueChecked':
       return checkOverdue(state, new Date(action.now))

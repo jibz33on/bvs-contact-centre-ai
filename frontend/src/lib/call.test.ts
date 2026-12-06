@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { APPLICATIONS } from '../data/applications'
-import { SEED_TICKETS } from '../data/tickets'
+import { SEED_TICKETS } from '../testing/sampleTickets'
 import type { CaseAction } from '../store/types'
 import { CALL_SCRIPT, finishCall, insightsAfter, pauseBefore } from './call'
 

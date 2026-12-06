@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { APPLICATIONS } from '../data/applications'
-import { SEED_TICKETS } from '../data/tickets'
+import { SEED_TICKETS } from '../testing/sampleTickets'
 import type { CaseAction, ChatMemory, Ticket } from '../store/types'
 import { receiveUploads } from './uploads'
 
@@ -72,7 +72,7 @@ describe('receiveUploads', () => {
     expect(result.reply).toContain('✕ Expired on 11 Jun 2024')
     expect(result.reply).toMatch(/valid for at least 6 months/)
     expect(ofType(result.actions, 'applicationUpdated')).toEqual([])
-    expect(result.chips.some((c) => c.upload?.includes('aisha-passport'))).toBe(true)
+    expect(result.chips).toEqual([])
   })
 
   it('checks all three documents against each other', () => {

@@ -1,22 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { caseReducer, createInitialState } from './caseReducer'
+import { sampleState } from '../testing/sampleState'
+import { caseReducer } from './caseReducer'
 import { filterTickets, findTicket, isOverdue, needsAction, unseenCount } from './selectors'
 
 describe('findTicket', () => {
   it('returns the ticket together with its customer application', () => {
-    const found = findTicket(createInitialState(), '1040')
+    const found = findTicket(sampleState(), '1040')
 
     expect(found?.ticket.subject).toBe('Passport expired on upload')
     expect(found?.application?.name).toBe('Maria Santos')
   })
 
   it('returns undefined for an unknown id', () => {
-    expect(findTicket(createInitialState(), 'nope')).toBeUndefined()
+    expect(findTicket(sampleState(), 'nope')).toBeUndefined()
   })
 })
 
 describe('ticket rules', () => {
-  const byId = (id: string) => createInitialState().tickets.find((t) => t.id === id)!
+  const byId = (id: string) => sampleState().tickets.find((t) => t.id === id)!
 
   it('treats an open ticket as needing staff action', () => {
     expect(needsAction(byId('1040'))).toBe(true)
@@ -33,7 +34,7 @@ describe('ticket rules', () => {
 
 describe('filterTickets', () => {
   const ids = (tab: Parameters<typeof filterTickets>[1], query = '') =>
-    filterTickets(createInitialState(), tab, query).map((t) => t.id)
+    filterTickets(sampleState(), tab, query).map((t) => t.id)
 
   it('shows every ticket on the All tab', () => {
     expect(ids('all')).toHaveLength(6)
@@ -47,7 +48,7 @@ describe('filterTickets', () => {
   })
 
   it('narrows to one category when asked, e.g. from a dashboard bar', () => {
-    expect(filterTickets(createInitialState(), 'all', '', 'Visa status').map((t) => t.id)).toEqual(['1039', '1038'])
+    expect(filterTickets(sampleState(), 'all', '', 'Visa status').map((t) => t.id)).toEqual(['1039', '1038'])
   })
 
   it('searches by customer name, reference, ticket number or subject', () => {
@@ -60,7 +61,7 @@ describe('filterTickets', () => {
 
 describe('unseenCount', () => {
   it('counts events staff have not seen yet', () => {
-    const logged = caseReducer(createInitialState(), {
+    const logged = caseReducer(sampleState(), {
       type: 'eventLogged',
       event: { id: 'e1', text: 'Ticket #1042 created', at: '10:00' },
     })

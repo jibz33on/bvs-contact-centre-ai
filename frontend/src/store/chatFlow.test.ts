@@ -1,9 +1,10 @@
 // The customer ↔ staff loop through the store: whatever one side promises,
 // the other side sees on the same case.
+import { sampleState } from '../testing/sampleState'
 import { describe, expect, it } from 'vitest'
 import { respond } from '../lib/assistant'
 import { maskEmail } from '../lib/chatTickets'
-import { caseReducer, createInitialState } from './caseReducer'
+import { caseReducer } from './caseReducer'
 import { allApplications, conversationFor, findTicket, nextOwner } from './selectors'
 import type { CaseState } from './types'
 
@@ -30,7 +31,7 @@ function send(state: CaseState, text: string): CaseState {
   return turn.actions.reduce(caseReducer, withTurn)
 }
 
-const aisha = () => send(createInitialState(), 'Aisha Khan, BVS-10234. My visa is 2 weeks late, this is unacceptable!')
+const aisha = () => send(sampleState(), 'Aisha Khan, BVS-10234. My visa is 2 weeks late, this is unacceptable!')
 
 describe('customer to staff', () => {
   it('shows the live chat as the conversation on the new ticket', () => {
@@ -47,7 +48,7 @@ describe('customer to staff', () => {
   })
 
   it('keeps a moved appointment on the application', () => {
-    let state = send(createInitialState(), 'Can I reschedule my appointment? My reference is BVS-10198')
+    let state = send(sampleState(), 'Can I reschedule my appointment? My reference is BVS-10198')
     state = send(state, 'Fri 11 Dec, 09:00')
 
     expect(allApplications(state)['BVS-10198'].appointment).toBe('Fri 11 Dec, 09:00')
@@ -102,7 +103,7 @@ describe('staff to customer', () => {
   })
 
   it('stores a reply to a ticket that is not from this chat on the ticket itself', () => {
-    const state = caseReducer(createInitialState(), { type: 'replySent', id: '1040', text: 'Dear Maria', at: '10:05', messageId: 'm1' })
+    const state = caseReducer(sampleState(), { type: 'replySent', id: '1040', text: 'Dear Maria', at: '10:05', messageId: 'm1' })
     const ticket = findTicket(state, '1040')!.ticket
 
     expect(ticket.conversation.at(-1)).toEqual({ from: 'agent', text: 'Dear Maria' })

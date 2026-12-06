@@ -18,7 +18,7 @@ interface KpiRowProps {
 
 export function KpiRow({ metrics, overdue, escalated }: KpiRowProps) {
   const { totals, response } = metrics
-  const aiShare = Math.round((metrics.resolvedByAi / totals.requests) * 100)
+  const aiShare = totals.requests ? Math.round((metrics.resolvedByAi / totals.requests) * 100) : 0
   return (
     <div className="kpis" role="group" aria-label={`Totals for the last ${metrics.period} days`}>
       <div className="kpi">
@@ -42,10 +42,19 @@ export function KpiRow({ metrics, overdue, escalated }: KpiRowProps) {
       </Link>
       <div className="kpi">
         <span className="muted">Average first response</span>
-        <b>{response.aiSeconds} sec</b>
-        <span className="small muted">
-          AI · staff {hoursAndMinutes(response.staffMinutes)} · {Math.round(response.slaMetShare * 100)}% within SLA
-        </span>
+        {response.aiSeconds ? (
+          <>
+            <b>{response.aiSeconds} sec</b>
+            <span className="small muted">
+              AI · staff {hoursAndMinutes(response.staffMinutes)} · {Math.round(response.slaMetShare * 100)}% within SLA
+            </span>
+          </>
+        ) : (
+          <>
+            <b>—</b>
+            <span className="small muted">Not measured yet</span>
+          </>
+        )}
       </div>
     </div>
   )

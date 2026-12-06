@@ -177,7 +177,7 @@ export interface CaseState {
 
 export type CaseAction =
   /** now (ISO) restarts the sample deadlines from that time. */
-  | { type: 'reset'; now?: string }
+  | { type: 'reset' }
   /** Escalate every open ticket that is past its deadline at this time (ISO). */
   | { type: 'overdueChecked'; now: string }
   /** Demo only: act as if this many hours have passed, then check for overdue tickets. */

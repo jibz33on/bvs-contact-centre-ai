@@ -135,13 +135,13 @@ describe('backendTurn', () => {
     expect(turn.chips.some((chip) => chip.upload)).toBe(false)
   })
 
-  it('keeps a sample document as a demo backup when one exists', () => {
+  it('offers only the real upload button, never a sample document', () => {
     const request = { type: 'requestUpload' as const, ref: 'BVS-10234', document: 'emirates-id' as const }
 
     const turn = backendTurn({ ...base, response: reply({ actions: [request] }) })
 
     expect(turn.chips[0]).toEqual({ label: 'Upload Emirates ID', uploadDocument: 'emirates-id' })
-    expect(turn.chips[1]).toEqual({ label: 'Use a sample Emirates ID', upload: ['aisha-eid'] })
+    expect(turn.chips.some((c) => c.upload)).toBe(false)
   })
 
   it('records a ticket when uploads failed three times', () => {

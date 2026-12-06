@@ -6,7 +6,6 @@ import { createChatTicket, replyWithin } from './chatTickets'
 import { matchFaq } from './faq'
 import { resolveIdentity, type Identity } from './identity'
 import type { TriageReason } from './triage'
-import { blockerUploadChip, uploadChips } from './uploads'
 import { INTENT_LABELS, understand, type Intent, type Understanding } from './understand'
 
 export interface TurnContext {
@@ -136,18 +135,14 @@ function handle(ctx: TurnContext, u: Understanding, intent: Intent | 'urgent-tra
 }
 
 function missingAnswer(app: Application): Answer {
-  const uploads = uploadChips(app.ref)
-  const sendHere = uploads.length ? " Send it here and I'll check it straight away:" : ' Please send it so we can continue.'
-  if (app.blocker) return answer(`For **${app.ref}** we still need your **${app.blocker}**.${sendHere}`, uploads)
-  const extra = uploads.length ? ' You can still send a document here:' : ''
-  return answer(`Good news: nothing is missing for **${app.ref}**.${extra}`, uploads.length ? uploads : [SAMPLE_CHIPS.status])
+  if (app.blocker) return answer(`For **${app.ref}** we still need your **${app.blocker}**. Please send it so we can continue.`)
+  return answer(`Good news: nothing is missing for **${app.ref}**.`, [SAMPLE_CHIPS.status])
 }
 
 function statusAnswer(memory: ChatMemory, app: Application): Answer {
   const head = `${thanks(memory)}Your ${app.service.toLowerCase()} application **${app.ref}** is **${app.status}**`
   if (app.blocker) {
     return answer(`${head}, but it is waiting for your **${app.blocker}**.`, [
-      ...blockerUploadChip(app),
       { label: 'This is taking too long', say: 'This is taking too long, it has been 2 weeks!' },
     ])
   }
@@ -202,7 +197,7 @@ function escalate(ctx: TurnContext, u: Understanding, reason: TriageReason, memo
   })
   return answer(
     escalationReply(reason, ticket, memory, app),
-    [...blockerUploadChip(app), { label: `See ticket #${ticket.id} in the staff console`, to: `/staff/tickets/${ticket.id}` }],
+    [{ label: `See ticket #${ticket.id} in the staff console`, to: `/staff/tickets/${ticket.id}` }],
     { actions, memory: { ...memory, ticketId: ticket.id } },
   )
 }

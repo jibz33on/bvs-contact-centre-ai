@@ -21,6 +21,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 function documentTrend(metrics: DashboardMetrics): string {
   const { series } = metrics.rejections
   const perBucket = series.Expired.map((_, i) => REJECTION_REASONS.reduce((total, r) => total + series[r][i], 0))
+  if (sumOf(perBucket) === 0) return 'No documents have been rejected yet.'
   const top = [...REJECTION_REASONS].sort((a, b) => sumOf(series[b]) - sumOf(series[a]))[0]
   const first = perBucket[0]
   const last = perBucket[perBucket.length - 1]
@@ -32,12 +33,12 @@ function documentTrend(metrics: DashboardMetrics): string {
 const sumOf = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 
 export function briefing({ metrics, highOpen, overdue, setsToReview }: BriefingInput): BriefingPart[] {
-  const share = Math.round((metrics.resolvedByAi / metrics.totals.requests) * 100)
-  const parts: BriefingPart[] = [
-    {
-      text: `${metrics.totals.requests.toLocaleString('en-GB')} requests in the last ${metrics.period} days; ${share}% resolved by the AI without staff. `,
-    },
-  ]
+  const { requests } = metrics.totals
+  const share = requests ? Math.round((metrics.resolvedByAi / requests) * 100) : 0
+  const opening = requests
+    ? `${requests.toLocaleString('en-GB')} requests in the last ${metrics.period} days; ${share}% resolved by the AI without staff. `
+    : `No requests in the last ${metrics.period} days yet. `
+  const parts: BriefingPart[] = [{ text: opening }]
 
   if (highOpen > 0) {
     const late = overdue > 0 ? `, ${overdue} already overdue` : ''

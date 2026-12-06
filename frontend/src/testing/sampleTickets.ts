@@ -1,5 +1,4 @@
-// Tickets that already exist when the demo starts. New ones (e.g. #1042 from
-// Aisha's chat) are created at run time through the store.
+// Test-only sample tickets. The app starts with no tickets; real ones come from chats.
 import type { Ticket } from '../store/types'
 
 /** The sample tickets, with deadlines counted from `now` so they always look current. */

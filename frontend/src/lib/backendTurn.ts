@@ -98,7 +98,7 @@ export function backendTurn(ctx: BackendTurnContext): Turn {
         { type: 'eventLogged', event: { id: ctx.newId(), text: `AI moved ${action.ref} appointment to ${action.slot}`, at: ctx.now } },
       )
     } else {
-      before.push(...requestedUploadChip(action.ref, action.document, action.page))
+      before.push(...requestedUploadChip(action.document, action.page))
     }
   }
 

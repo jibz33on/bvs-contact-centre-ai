@@ -94,14 +94,3 @@ const LIST: SampleDocument[] = [
 export const SAMPLE_DOCUMENTS: Readonly<Record<string, SampleDocument>> = Object.freeze(
   Object.fromEntries(LIST.map((d) => [d.id, d])),
 )
-
-/** What each demo customer can send from the chat. Keyed by application reference. */
-export const CHAT_UPLOADS: Readonly<Record<string, ReadonlyArray<{ label: string; ids: string[] }>>> = {
-  'BVS-10234': [
-    { label: 'Passport', ids: ['aisha-passport'] },
-    { label: 'Visa copy', ids: ['aisha-visa'] },
-    { label: 'Emirates ID', ids: ['aisha-eid'] },
-    { label: 'All three at once', ids: ['aisha-passport', 'aisha-visa', 'aisha-eid'] },
-    { label: 'My old (expired) passport', ids: ['aisha-old-passport'] },
-  ],
-}

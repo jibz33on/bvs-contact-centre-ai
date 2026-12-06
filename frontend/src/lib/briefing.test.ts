@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { buildHistory } from '../data/history'
+import { emptyHistory } from '../data/history'
+import { sampleHistory } from '../testing/sampleHistory'
 import { briefing } from './briefing'
 import { dashboardMetrics, NO_LIVE_ACTIVITY } from './metrics'
 
-const metrics = dashboardMetrics(buildHistory(new Date('2026-12-04')), NO_LIVE_ACTIVITY, 7)
+const metrics = dashboardMetrics(sampleHistory(new Date('2026-12-04')), NO_LIVE_ACTIVITY, 7)
 const text = (parts: ReturnType<typeof briefing>) => parts.map((p) => p.text).join('')
 
 describe('briefing', () => {
@@ -25,10 +26,25 @@ describe('briefing', () => {
   })
 
   it('names the top document problem and how it is trending', () => {
-    const month = dashboardMetrics(buildHistory(new Date('2026-12-04')), NO_LIVE_ACTIVITY, 30)
+    const month = dashboardMetrics(sampleHistory(new Date('2026-12-04')), NO_LIVE_ACTIVITY, 30)
 
     expect(text(briefing({ metrics: month, highOpen: 0, overdue: 0, setsToReview: 0 }))).toMatch(
       /Expired documents are the top rejection reason; rejections are down \d+% since the start of the period\./,
     )
+  })
+})
+
+describe('briefing with no activity yet', () => {
+  const empty = dashboardMetrics(emptyHistory(new Date('2026-12-04')), NO_LIVE_ACTIVITY, 7)
+
+  it('says there are no requests instead of dividing by zero', () => {
+    const said = text(briefing({ metrics: empty, highOpen: 0, overdue: 0, setsToReview: 0 }))
+
+    expect(said).toContain('No requests in the last 7 days yet.')
+    expect(said).not.toContain('NaN')
+  })
+
+  it('does not name a top rejection reason when nothing was rejected', () => {
+    expect(text(briefing({ metrics: empty, highOpen: 0, overdue: 0, setsToReview: 0 }))).toContain('No documents have been rejected yet.')
   })
 })

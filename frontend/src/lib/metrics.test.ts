@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { buildHistory } from '../data/history'
+import { sampleHistory } from '../testing/sampleHistory'
 import { dashboardMetrics, NO_LIVE_ACTIVITY, rejectionReasonFor, type LiveActivity } from './metrics'
 
 const TODAY = new Date('2026-12-04')
-const history = buildHistory(TODAY)
+const history = sampleHistory(TODAY)
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 
 describe('dashboardMetrics', () => {
