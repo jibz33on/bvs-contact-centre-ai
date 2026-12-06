@@ -3,14 +3,14 @@
 import { APPLICATIONS } from '../data/applications'
 import type { Application, CaseState, Message, Ticket } from './types'
 
-export type TicketTab = 'all' | 'needs-action' | 'high' | 'overdue' | 'resolved-by-ai'
+// Chats the AI resolved never become tickets; the dashboard counts them instead.
+export type TicketTab = 'all' | 'needs-action' | 'high' | 'overdue'
 
 export const TICKET_TABS: ReadonlyArray<{ id: TicketTab; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'needs-action', label: 'Needs action' },
   { id: 'high', label: 'High priority' },
   { id: 'overdue', label: 'Overdue' },
-  { id: 'resolved-by-ai', label: 'Resolved by AI' },
 ]
 
 export const needsAction = (ticket: Ticket): boolean => ticket.status === 'Open'
@@ -27,7 +27,6 @@ const TAB_RULES: Record<TicketTab, (ticket: Ticket, now: Date) => boolean> = {
   'needs-action': needsAction,
   high: (t) => t.priority === 'High' && t.status !== 'Resolved',
   overdue: isOverdue,
-  'resolved-by-ai': (t) => t.status === 'Resolved by AI',
 }
 
 /** Applications with the changes made during the demo (e.g. moved appointments). */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { sampleState } from '../testing/sampleState'
 import { caseReducer } from './caseReducer'
-import { filterTickets, findTicket, isOverdue, needsAction, unseenCount } from './selectors'
+import { filterTickets, findTicket, isOverdue, needsAction, TICKET_TABS, unseenCount } from './selectors'
 
 describe('findTicket', () => {
   it('returns the ticket together with its customer application', () => {
@@ -44,7 +44,10 @@ describe('filterTickets', () => {
     expect(ids('needs-action')).toEqual(['1040', '1038', '1036'])
     expect(ids('high')).toEqual(['1038', '1036'])
     expect(ids('overdue')).toEqual(['1038', '1036'])
-    expect(ids('resolved-by-ai')).toEqual(['1041', '1039', '1037'])
+  })
+
+  it('has no Resolved by AI tab: those chats never become tickets', () => {
+    expect(TICKET_TABS.map((t) => t.label)).toEqual(['All', 'Needs action', 'High priority', 'Overdue'])
   })
 
   it('narrows to one category when asked, e.g. from a dashboard bar', () => {
