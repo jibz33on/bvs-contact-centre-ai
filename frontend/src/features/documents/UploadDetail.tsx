@@ -60,9 +60,8 @@ export function UploadDetail({ doc, pairedWith }: { doc: StaffDocument; pairedWi
           <span className="muted">No ticket was needed for this upload.</span>
         )}
       </p>
-      <h3 className="upload-heading">What Nova Pro read</h3>
+      <h3 className="upload-heading">What the AI read</h3>
       <Reading doc={doc} />
-      {doc.checkedBy && <p className="muted small">Checked by {doc.checkedBy}; the rules decided the result.</p>}
     </Card>
   )
 }
