@@ -102,6 +102,13 @@ CLOSING = re.compile(
     rf"^{_CLOSING_WORD}(?:[\s,.!]+{_CLOSING_WORD})*[\s,.!]*$", re.ASCII
 )
 CLOSING_REQUIRED = re.compile(r"thank|thx|\bty\b|cheers|bye|see you|have a", re.ASCII)
+# "I'll get back to you when I have the new passport": a goodbye for now, not a request.
+COMING_BACK = re.compile(
+    r"\b(?:i'?ll|i will|i'?m going to|let me)\b"
+    r"(?:(?!\b(?:can|could|should|do|does|how|what|why)\b)[^?])*?"
+    r"(?:\bget back to you\b|\bcome back\b|\blater\b|\b(?:when|once) i (?:get|have)\b)",
+    re.ASCII,
+)
 _SOON = (
     r"(today|tonight|tomorrow|this week|next week|"
     r"(mon|tues|wednes|thurs|fri|satur|sun)day|in (\d+|two|three|a few) days)"
@@ -235,6 +242,12 @@ def is_closing(text: str) -> bool:
     return bool(CLOSING.fullmatch(text) and CLOSING_REQUIRED.search(text))
 
 
+def is_coming_back_later(text: str) -> bool:
+    """The customer will return later; nothing is asked now (no question mark)."""
+    text = text.strip().lower()
+    return "?" not in text and bool(COMING_BACK.search(text))
+
+
 def understand_with_rules(message: str) -> Understanding:
     text = message.lower()
     ref_match = REF.search(message)
@@ -242,7 +255,7 @@ def understand_with_rules(message: str) -> Understanding:
     name = next(
         (match[1] for pattern in NAME if (match := pattern.search(message))), None
     )
-    if is_closing(text):
+    if is_closing(text) or is_coming_back_later(text):
         return Understanding("closing", MAX_CONFIDENCE, ref, name)
     if is_small_talk(text):
         return Understanding("small-talk", MAX_CONFIDENCE)
@@ -268,7 +281,12 @@ def understand(
     message: str, history: tuple["ChatTurn", ...], nova: "NovaUnderstander | None"
 ) -> Understanding:
     """A model outage or invalid label must never prevent a chat reply."""
-    if is_closing(message) or is_small_talk(message) or EMAIL.search(message):
+    if (
+        is_closing(message)
+        or is_coming_back_later(message)
+        or is_small_talk(message)
+        or EMAIL.search(message)
+    ):
         # Nothing for a model to add, and an email address stays out of the model call.
         return understand_with_rules(message)
     if nova is not None:

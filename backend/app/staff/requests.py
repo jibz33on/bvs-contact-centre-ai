@@ -65,6 +65,7 @@ _NOT_A_REQUEST = frozenset(
     {
         "greeting",
         "closing",
+        "come_back_later",
         "small_talk",
         "introduction",
         "nonsense",

@@ -11,6 +11,7 @@ from app.chat.session_store import SessionMemory
 Outcome = Literal[
     "greeting",
     "closing",
+    "come_back_later",
     "ask_for_name",
     "ask_for_surname",
     "ask_for_other",

@@ -102,6 +102,17 @@ def closing(name: str | None) -> str:
     return f"You're welcome{', ' + first if first else ''}! If there's anything else, just ask."
 
 
+def coming_back_later(name: str | None, document_label: str | None) -> str:
+    first = _first_name(name)
+    start = f"No problem{', ' + first if first else ''}."
+    if document_label is None:
+        return f"{start} Come back any time. Take care."
+    return (
+        f"{start} When you have your new {document_label}, just come back and "
+        "upload it here. Take care."
+    )
+
+
 def ask_for_details(
     name: str | None, has_ref: bool, is_complaint: bool, is_upload: bool = False
 ) -> str:

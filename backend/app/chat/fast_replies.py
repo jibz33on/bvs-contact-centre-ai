@@ -54,6 +54,15 @@ def fast_reply(
     ):
         return None
     key = result.outcome
+    if key == "come_back_later":
+        # Exact wording: it names the document still to come, which Nova could drop.
+        return replace(
+            result,
+            reply_source="template",
+            reply_fallback=False,
+            reply_model=None,
+            reply_latency_ms=0,
+        )
     if key == "ask_for_name" and result.memory.pending == "upload":
         # Its own wording says why the details are needed: to attach the document.
         return replace(

@@ -43,7 +43,11 @@ from app.chat.triage import (
     reply_within,
     triage,
 )
-from app.chat.understanding import INTENT_LABELS, Understanding
+from app.chat.understanding import (
+    INTENT_LABELS,
+    Understanding,
+    is_coming_back_later,
+)
 from app.knowledge.faq import match_faqs
 
 __all__ = ["PolicyResult", "decide", "free_slots"]
@@ -452,6 +456,17 @@ def _handle(
             return _case_answer(turn, intent, application)
         case "faq":
             return _faq(message, turn, application)
+        case "closing" if is_coming_back_later(message):
+            offer = turn.memory.upload_offer
+            waiting = offer.document if offer and offer.ref == turn.memory.ref else None
+            return turn.answer(
+                "come_back_later",
+                templates.coming_back_later(
+                    third_party.speaker_first_name(turn.memory),
+                    DOCUMENT_LABELS[waiting] if waiting else None,
+                ),
+                {"prompt": "goodbye for now"},
+            )
         case "closing":
             return turn.answer(
                 "closing",
