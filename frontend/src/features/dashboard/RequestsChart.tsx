@@ -7,15 +7,8 @@ import { GRID_COLOR, SERIES_COLORS } from '../../ui/chartColors'
 import { DataTable } from '../../ui/DataTable'
 
 export function RequestsChart({ metrics }: { metrics: DashboardMetrics }) {
-  const { labels, chat, phone, email } = metrics.requestsByDay
-  const series = useMemo(
-    () => [
-      { name: 'Chat', values: chat },
-      { name: 'Calls', values: phone },
-      { name: 'Email', values: email },
-    ],
-    [chat, phone, email],
-  )
+  const { labels, chat } = metrics.requestsByDay
+  const series = useMemo(() => [{ name: 'Chat', values: chat }], [chat])
 
   const config = useMemo<ChartConfiguration>(
     () => ({
@@ -47,8 +40,9 @@ export function RequestsChart({ metrics }: { metrics: DashboardMetrics }) {
   )
 
   return (
-    <Card title="Requests per day" action={<span className="small muted">By channel · last {metrics.period} days</span>}>
-      <ChartCanvas config={config} label={`Requests per day over the last ${metrics.period} days, by chat, calls and email`} />
+    <Card title="Requests per day" action={<span className="small muted">Chat · last {metrics.period} days</span>}>
+      <ChartCanvas config={config} label={`Chat requests per day over the last ${metrics.period} days`} />
+      <p className="small muted">Calls and email: not connected yet (the phone call on this site is a simulation).</p>
       <DataTable labels={labels} series={series} />
     </Card>
   )

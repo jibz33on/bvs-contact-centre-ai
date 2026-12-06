@@ -97,7 +97,7 @@ class PassportChecker:
     def _record(self, ids: list[UUID], verdict: Verdict) -> bool:
         try:
             self._documents.record_check(
-                ids, STATUS[verdict.outcome], self._result(verdict)
+                ids, STATUS[verdict.outcome], self._result(verdict, ids)
             )
         except Exception as exc:  # noqa: BLE001 - files are safe; staff check by hand
             logger.error("passport result not saved reason=%s", type(exc).__name__)
@@ -113,10 +113,12 @@ class PassportChecker:
         except Exception as exc:  # noqa: BLE001 - the result is saved; staff can update
             logger.error("case not updated after check reason=%s", type(exc).__name__)
 
-    def _result(self, verdict: Verdict) -> dict[str, object]:
+    def _result(self, verdict: Verdict, ids: Sequence[UUID]) -> dict[str, object]:
         printed = verdict.printed
         return {
             "version": 1,
+            # Pages checked together share one id, so staff counts see one check.
+            "check_id": str(ids[-1]),
             "outcome": verdict.outcome,
             "problem": verdict.problem,
             "notes": list(verdict.notes),

@@ -17,6 +17,7 @@ from app.config import get_settings
 from app.integrations.acknowledgement import acknowledgement_sender
 from app.integrations.bedrock import chat_bedrock_models
 from app.routes.tickets import get_tickets
+from app.staff.requests import PostgresRequestLog
 
 router = APIRouter(tags=["chat"])
 logger = logging.getLogger(__name__)
@@ -71,6 +72,7 @@ def get_chat_service() -> ChatService:
         nova=get_chat_nova(),
         responder=get_chat_responder(),
         tickets=get_tickets(),
+        requests=PostgresRequestLog(),
         acknowledgement=acknowledgement_sender(
             settings,
             lambda message, sent: get_tickets().record_ack(

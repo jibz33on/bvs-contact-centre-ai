@@ -1,9 +1,10 @@
 import { useEffect, useMemo } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { useCase } from '../store/caseContext'
-import { documentsNeedingReview } from '../store/documentSelectors'
+import { StaffDocumentsProvider } from '../store/StaffDocumentsProvider'
+import { useStaffDocuments } from '../store/staffDocumentsContext'
 import { needsAction } from '../store/selectors'
-import { useNow, useToday } from '../store/useToday'
+import { useNow } from '../store/useToday'
 import { Icon, type IconName } from '../ui/Icon'
 
 const SIMULATED_HOURS = 3
@@ -16,12 +17,20 @@ const LINKS: ReadonlyArray<{ to: string; label: string; icon: IconName }> = [
 ]
 
 export function StaffLayout() {
+  return (
+    <StaffDocumentsProvider>
+      <StaffConsole />
+    </StaffDocumentsProvider>
+  )
+}
+
+function StaffConsole() {
   const { state, dispatch } = useCase()
-  const today = useToday()
   const now = useNow()
+  const { data: documents } = useStaffDocuments()
   const counts: Record<string, number> = useMemo(
-    () => ({ tickets: state.tickets.filter(needsAction).length, documents: documentsNeedingReview(state, today) }),
-    [state, today],
+    () => ({ tickets: state.tickets.filter(needsAction).length, documents: documents?.filter((d) => d.needsPerson).length ?? 0 }),
+    [state.tickets, documents],
   )
 
   // The overdue rule runs whenever staff are looking: on arrival and every minute after.

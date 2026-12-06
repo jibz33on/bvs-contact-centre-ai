@@ -45,6 +45,7 @@ class DocumentRepository(Protocol):
     def record_check(
         self, ids: Sequence[UUID], status: UploadStatus, result: Mapping[str, object]
     ) -> None: ...
+    def link_ticket(self, ids: Sequence[UUID], ticket_id: str) -> None: ...
 
 
 class InMemoryDocumentRepository:
@@ -53,6 +54,7 @@ class InMemoryDocumentRepository:
     def __init__(self) -> None:
         self.uploads: tuple[DocumentUpload, ...] = ()
         self.results: dict[UUID, Mapping[str, object]] = {}
+        self.tickets: dict[UUID, str] = {}
 
     def add(self, upload: DocumentUpload) -> None:
         self.uploads = (*self.uploads, upload)
@@ -65,6 +67,9 @@ class InMemoryDocumentRepository:
             for upload in self.uploads
         )
         self.results = {**self.results, **{upload_id: result for upload_id in ids}}
+
+    def link_ticket(self, ids: Sequence[UUID], ticket_id: str) -> None:
+        self.tickets = {**self.tickets, **{upload_id: ticket_id for upload_id in ids}}
 
 
 INSERT = text(
@@ -82,6 +87,9 @@ RECORD_CHECK = text(
     WHERE id = ANY(:ids)
     """
 )
+
+
+LINK_TICKET = text("UPDATE documents SET ticket_id = :ticket_id WHERE id = ANY(:ids)")
 
 
 class PostgresDocumentRepository:
@@ -109,4 +117,10 @@ class PostgresDocumentRepository:
             connection.execute(
                 RECORD_CHECK,
                 {"ids": list(ids), "status": status, "result": json.dumps(result)},
+            )
+
+    def link_ticket(self, ids: Sequence[UUID], ticket_id: str) -> None:
+        with self._engine().begin() as connection:
+            connection.execute(
+                LINK_TICKET, {"ids": list(ids), "ticket_id": UUID(ticket_id)}
             )

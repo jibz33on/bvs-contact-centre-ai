@@ -1,7 +1,6 @@
 // The short "AI briefing" at the top of the dashboard: the few facts a team
 // lead needs first, each linking to where they can act. Template-based for now;
 // the backend can ask Bedrock to write it from the same inputs.
-import { REJECTION_REASONS } from '../data/history'
 import type { DashboardMetrics } from './metrics'
 
 export interface BriefingPart {
@@ -19,15 +18,11 @@ export interface BriefingInput {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 function documentTrend(metrics: DashboardMetrics): string {
-  const { series } = metrics.rejections
-  const perBucket = series.Expired.map((_, i) => REJECTION_REASONS.reduce((total, r) => total + series[r][i], 0))
+  const { reasons, series } = metrics.rejections
+  const perBucket = metrics.rejections.labels.map((_, i) => reasons.reduce((total, r) => total + series[r][i], 0))
   if (sumOf(perBucket) === 0) return 'No documents have been rejected yet.'
-  const top = [...REJECTION_REASONS].sort((a, b) => sumOf(series[b]) - sumOf(series[a]))[0]
-  const first = perBucket[0]
-  const last = perBucket[perBucket.length - 1]
-  const change = first ? Math.round(((first - last) / first) * 100) : 0
-  const trend = change > 0 ? `rejections are down ${change}% since the start of the period` : 'rejections are steady'
-  return `${top} documents are the top rejection reason; ${trend}.`
+  const top = [...reasons].sort((a, b) => sumOf(series[b]) - sumOf(series[a]))[0]
+  return `${top} is the top rejection reason (${sumOf(series[top])} in the last ${metrics.period} days).`
 }
 
 const sumOf = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
@@ -36,7 +31,7 @@ export function briefing({ metrics, highOpen, overdue, setsToReview }: BriefingI
   const { requests } = metrics.totals
   const share = requests ? Math.round((metrics.resolvedByAi / requests) * 100) : 0
   const opening = requests
-    ? `${requests.toLocaleString('en-GB')} requests in the last ${metrics.period} days; ${share}% resolved by the AI without staff. `
+    ? `${requests.toLocaleString('en-GB')} ${requests === 1 ? 'request' : 'requests'} in the last ${metrics.period} days; ${share}% resolved by the AI without staff. `
     : `No requests in the last ${metrics.period} days yet. `
   const parts: BriefingPart[] = [{ text: opening }]
 
@@ -49,7 +44,7 @@ export function briefing({ metrics, highOpen, overdue, setsToReview }: BriefingI
   }
 
   if (setsToReview > 0) {
-    parts.push({ text: `${plural(setsToReview, 'document set needs', 'document sets need')} review`, to: '/staff/documents' })
+    parts.push({ text: `${plural(setsToReview, 'upload needs', 'uploads need')} a person`, to: '/staff/documents' })
     parts.push({ text: '. ' })
   }
 

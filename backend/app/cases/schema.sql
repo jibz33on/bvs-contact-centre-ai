@@ -96,3 +96,15 @@ SELECT setval('ticket_number_seq', GREATEST(
 -- Document uploads: s3_key holds the upload's folder, files lists each file in it.
 ALTER TABLE documents
     ADD COLUMN IF NOT EXISTS files jsonb NOT NULL DEFAULT '[]'::jsonb;
+
+-- One row per chat that asked for something real (no message text, names or emails).
+-- Escalated when a ticket has the same chat_session_id. Feeds the staff dashboard.
+CREATE TABLE IF NOT EXISTS chat_requests (
+    session_id uuid PRIMARY KEY,
+    channel text NOT NULL DEFAULT 'Chat',
+    topic text NOT NULL,
+    first_reply_ms integer CHECK (first_reply_ms >= 0),
+    started_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS chat_requests_started_at_idx ON chat_requests (started_at);
+CREATE INDEX IF NOT EXISTS documents_created_at_idx ON documents (created_at DESC);

@@ -1,42 +1,32 @@
-import { useMemo } from 'react'
 import { Link } from 'react-router'
-import { useCase } from '../../store/caseContext'
-import { groupForTicket } from '../../store/documentSelectors'
-import { useToday } from '../../store/useToday'
+import { useStaffDocuments } from '../../store/staffDocumentsContext'
 import type { Ticket } from '../../store/types'
 import { Card } from '../../ui/Card'
 import { Pill } from '../../ui/Pill'
-import { documentState, SET_TONE } from '../documents/labels'
+import { STATUS_TONE } from '../documents/labels'
 
-/** The documents on this ticket's case, so staff don't have to go looking. */
+/** The uploads that led to this ticket, so staff don't have to go looking. */
 export function CaseDocuments({ ticket }: { ticket: Ticket }) {
-  const { state } = useCase()
-  const today = useToday()
-  const group = useMemo(() => groupForTicket(state, ticket, today), [state, ticket, today])
+  const { data } = useStaffDocuments()
+  const uploads = (data ?? []).filter((d) => d.ticket === ticket.id)
 
-  if (!group) {
-    return (
-      <Card title="Documents on this case">
-        <p className="muted small">No documents received yet.</p>
-      </Card>
-    )
-  }
   return (
-    <Card title="Documents on this case" action={<Pill tone={SET_TONE[group.summary.status]}>{group.summary.label}</Pill>}>
-      <ul className="case-docs">
-        {group.latest.map((item) => {
-          const shown = documentState(item)
-          return (
-            <li key={item.doc.id}>
-              <Link to={`/staff/documents/${item.doc.id}`}>{item.scan.type}</Link>
-              <Pill tone={shown.tone}>{shown.label}</Pill>
+    <Card title="Documents on this ticket">
+      {uploads.length === 0 ? (
+        <p className="muted small">No documents sent with this ticket.</p>
+      ) : (
+        <ul className="case-docs">
+          {uploads.map((doc) => (
+            <li key={doc.id}>
+              <Link to={`/staff/documents/${doc.id}`}>{doc.document}</Link>
+              <Pill tone={STATUS_TONE[doc.status]}>{doc.statusLabel}</Pill>
             </li>
-          )
-        })}
-      </ul>
-      {group.summary.status !== 'approved' && (
+          ))}
+        </ul>
+      )}
+      {uploads.some((d) => d.needsPerson) && (
         <p className="small">
-          <b>Next:</b> {group.summary.nextAction}
+          <b>Suggested next step:</b> {uploads.find((d) => d.needsPerson)?.nextStep}
         </p>
       )}
     </Card>

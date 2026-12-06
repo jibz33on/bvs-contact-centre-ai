@@ -338,3 +338,26 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---- one upload ---- */
+.upload-heading {
+  margin: 16px 0 4px;
+  font-size: 0.95rem;
+}
+
+.upload-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px 16px;
+  margin: 8px 0;
+}
+
+.upload-facts dt {
+  color: var(--ink-3);
+  font-size: 0.8rem;
+}
+
+.upload-facts dd {
+  margin: 0;
+  font-weight: 600;
+}

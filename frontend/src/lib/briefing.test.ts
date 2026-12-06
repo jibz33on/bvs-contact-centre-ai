@@ -1,50 +1,48 @@
 import { describe, expect, it } from 'vitest'
-import { emptyHistory } from '../data/history'
-import { sampleHistory } from '../testing/sampleHistory'
+import { emptyDashboard, sampleDashboard } from '../testing/sampleDashboard'
 import { briefing } from './briefing'
-import { dashboardMetrics, NO_LIVE_ACTIVITY } from './metrics'
+import { dashboardMetrics } from './metrics'
 
-const metrics = dashboardMetrics(sampleHistory(new Date('2026-12-04')), NO_LIVE_ACTIVITY, 7)
+const metrics = dashboardMetrics(sampleDashboard())
 const text = (parts: ReturnType<typeof briefing>) => parts.map((p) => p.text).join('')
 
 describe('briefing', () => {
   it('opens with volume and the share the AI handled alone', () => {
-    const parts = briefing({ metrics, highOpen: 0, overdue: 0, setsToReview: 0 })
-
-    expect(text(parts)).toMatch(/^[\d,]+ requests in the last 7 days; 68% resolved by the AI without staff\./)
+    expect(text(briefing({ metrics, highOpen: 0, overdue: 0, setsToReview: 0 }))).toMatch(
+      /^4 requests in the last 7 days; 75% resolved by the AI without staff\./,
+    )
   })
 
   it('links to urgent work when there is some', () => {
     const parts = briefing({ metrics, highOpen: 2, overdue: 1, setsToReview: 3 })
-
     expect(parts).toContainEqual({ text: '2 high-priority tickets need attention, 1 already overdue', to: '/staff/tickets?tab=high' })
-    expect(parts).toContainEqual({ text: '3 document sets need review', to: '/staff/documents' })
+    expect(parts).toContainEqual({ text: '3 uploads need a person', to: '/staff/documents' })
   })
 
-  it('says so when nothing urgent is waiting', () => {
-    expect(text(briefing({ metrics, highOpen: 0, overdue: 0, setsToReview: 0 }))).toContain('No high-priority tickets are waiting.')
-  })
-
-  it('names the top document problem and how it is trending', () => {
-    const month = dashboardMetrics(sampleHistory(new Date('2026-12-04')), NO_LIVE_ACTIVITY, 30)
-
-    expect(text(briefing({ metrics: month, highOpen: 0, overdue: 0, setsToReview: 0 }))).toMatch(
-      /Expired documents are the top rejection reason; rejections are down \d+% since the start of the period\./,
+  it('names the top rejection reason from real checks', () => {
+    expect(text(briefing({ metrics, highOpen: 0, overdue: 0, setsToReview: 0 }))).toContain(
+      'Expired or expiring is the top rejection reason (2 in the last 7 days).',
     )
   })
 })
 
 describe('briefing with no activity yet', () => {
-  const empty = dashboardMetrics(emptyHistory(new Date('2026-12-04')), NO_LIVE_ACTIVITY, 7)
+  const empty = dashboardMetrics(emptyDashboard())
 
   it('says there are no requests instead of dividing by zero', () => {
     const said = text(briefing({ metrics: empty, highOpen: 0, overdue: 0, setsToReview: 0 }))
-
     expect(said).toContain('No requests in the last 7 days yet.')
     expect(said).not.toContain('NaN')
   })
 
   it('does not name a top rejection reason when nothing was rejected', () => {
     expect(text(briefing({ metrics: empty, highOpen: 0, overdue: 0, setsToReview: 0 }))).toContain('No documents have been rejected yet.')
+  })
+})
+
+describe('briefing wording', () => {
+  it('says "1 request", not "1 requests"', () => {
+    const one = dashboardMetrics({ ...sampleDashboard(), totals: { requests: 1, resolvedByAi: 1, escalated: 0 } })
+    expect(text(briefing({ metrics: one, highOpen: 0, overdue: 0, setsToReview: 0 }))).toMatch(/^1 request in the last 7 days;/)
   })
 })

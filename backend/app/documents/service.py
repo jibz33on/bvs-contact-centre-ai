@@ -110,6 +110,13 @@ class DocumentIntake:
             tuple(file.key for file in stored),
         )
 
+    def link_ticket(self, ids: Sequence[UUID], ticket_id: str) -> None:
+        """Point the upload's rows at the ticket it caused, for the staff list."""
+        try:
+            self._repository.link_ticket(ids, ticket_id)
+        except Exception as exc:  # noqa: BLE001 - the ticket stands; only the link is lost
+            logger.warning("document ticket link failed reason=%s", type(exc).__name__)
+
     def _store(
         self,
         upload_id: UUID,

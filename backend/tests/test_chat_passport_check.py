@@ -241,3 +241,34 @@ def test_the_reply_shows_the_ticket_as_it_was_saved() -> None:
         ticket.team,
         ticket.priority,
     )
+
+
+def test_a_problem_upload_is_linked_to_its_ticket() -> None:
+    other = page(replace(GOOD, full_name="AISHA KHAN"), NO_MRZ)
+    chat = asked_maria((other,))
+
+    reply = chat.upload(PHOTOS)
+
+    (row,) = chat.documents.uploads
+    ticket = chat.service._tickets.get(escalation(reply).ticket_number)
+    assert chat.documents.tickets == {row.id: ticket.id}
+
+
+def test_a_good_upload_has_no_ticket_link() -> None:
+    chat = asked_maria((page(),))
+
+    chat.upload(PHOTOS)
+
+    assert chat.documents.tickets == {}
+
+
+def test_front_and_back_pages_share_one_check_id() -> None:
+    front_only = page(replace(GOOD, expiry_date=None), NO_MRZ)
+    chat = asked_maria((front_only,), (page(),))
+
+    chat.upload(FRONT)
+    chat.upload(BACK)
+
+    front, back = chat.documents.uploads
+    assert chat.documents.results[front.id]["check_id"] == str(front.id)
+    assert chat.documents.results[back.id]["check_id"] == str(front.id)

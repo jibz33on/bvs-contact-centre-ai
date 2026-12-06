@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from app.config import get_settings
 from app.observability.logs import setup_logging
 from app.observability.middleware import observe_requests
-from app.routes import chat, documents, health, ready, tickets
+from app.routes import chat, documents, health, ready, staff, tickets
 
 API_PREFIX = "/api"
 
@@ -52,6 +52,7 @@ def create_app() -> FastAPI:
     app.include_router(chat.router, prefix=API_PREFIX)
     app.include_router(tickets.router, prefix=API_PREFIX)
     app.include_router(documents.router, prefix=API_PREFIX)
+    app.include_router(staff.router, prefix=API_PREFIX)
     return app
 
 

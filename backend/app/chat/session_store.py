@@ -126,6 +126,8 @@ class ChatSession:
     # Permanent ticket number, assigned only after a successful database commit.
     ticket_number: str | None = None
     acknowledgement_submitted: bool = False
+    # Set once this chat is saved as a real request for the dashboard.
+    request_logged: bool = False
 
 
 class SessionStore(Protocol):

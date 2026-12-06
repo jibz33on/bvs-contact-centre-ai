@@ -2,8 +2,10 @@
 
 import logging
 import threading
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import replace
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from app.cases.application import Application
@@ -30,6 +32,7 @@ from app.documents.passport_rules import Verdict
 from app.documents.service import DocumentIntake, Received, UploadOutcome
 from app.documents.upload_gate import IncomingFile
 from app.integrations.acknowledgement import Acknowledgement, AcknowledgementSender
+from app.staff.requests import RequestLog, RequestRecord, topic_for
 from app.tickets.repository import (
     InMemoryTicketRepository,
     Ticket,
@@ -67,7 +70,11 @@ class ChatService:
         responder: NovaResponder | None = None,
         acknowledgement: AcknowledgementSender | None = None,
         tickets: TicketRepository | None = None,
+        requests: RequestLog | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        self._requests = requests
+        self._clock = clock
         self._tickets = tickets if tickets is not None else InMemoryTicketRepository()
         self._acknowledgement = acknowledgement
         self._store = store
@@ -82,14 +89,18 @@ class ChatService:
         self._locks = StripedLocks()
 
     def handle(self, request: ChatRequest) -> ChatResponse:
+        started_at = datetime.now(UTC)
+        started = self._clock()  # before the lock: waiting is part of the reply time
         if request.session_id is None:
-            return self._handle(request)  # a brand-new session: nothing to race with
+            return self._handle(request, started, started_at)
         # One message at a time per session, so a double-submit or two quick messages can't
         # lose or duplicate a turn. Other sessions are not blocked.
         with self._locks.lock_for(str(request.session_id)):
-            return self._handle(request)
+            return self._handle(request, started, started_at)
 
-    def _handle(self, request: ChatRequest) -> ChatResponse:
+    def _handle(
+        self, request: ChatRequest, started: float, started_at: datetime
+    ) -> ChatResponse:
         message_id = str(request.client_message_id)
         existing = (
             self._store.get(str(request.session_id)) if request.session_id else None
@@ -111,6 +122,7 @@ class ChatService:
         result, ticket = self._persist_ticket(session, result, message)
         result = upload_turn.remember_offer(result)
         response = _response(session.id, result, is_new)
+        session = self._log_request(session, result, ticket, started, started_at)
         self._save_turn(session, message, message_id, response, result, ticket)
         logger.info(
             "chat turn",
@@ -140,6 +152,8 @@ class ChatService:
     ) -> ChatResponse | None:
         """A file sent from the chat's upload button. None when this chat has no open
         upload offer: like a receptionist, only an expected document is taken."""
+        started_at = datetime.now(UTC)
+        started = self._clock()
         with self._locks.lock_for(session_id):
             session = self._store.get(session_id)
             offer = upload_turn.open_offer(session.memory) if session else None
@@ -154,6 +168,9 @@ class ChatService:
             message = upload_turn.customer_line(len(files))
             result, ticket = self._persist_ticket(session, result, message)
             response = _response(session.id, result, is_new=False)
+            if ticket is not None and isinstance(outcome, Received):
+                intake.link_ticket(_upload_ids(offer, outcome), ticket.id)
+            session = self._log_request(session, result, ticket, started, started_at)
             message_id = f"upload-{self._new_id()}"
             self._save_turn(session, message, message_id, response, result, ticket)
             logger.info(
@@ -161,6 +178,30 @@ class ChatService:
                 extra={"fields": {"outcome": result.outcome, "files": len(files)}},
             )
             return response
+
+    def _log_request(
+        self,
+        session: ChatSession,
+        result: PolicyResult,
+        ticket: Ticket | None,
+        started: float,
+        started_at: datetime,
+    ) -> ChatSession:
+        """Save the chat for the dashboard the first time it asks for something real.
+        Never breaks the reply: a failed save is logged and tried on the next turn."""
+        if self._requests is None or session.request_logged:
+            return session
+        topic = topic_for(result, has_ticket=ticket is not None)
+        if topic is None:
+            return session
+        elapsed_ms = max(0, round((self._clock() - started) * 1000))
+        record = RequestRecord(session.id, topic, elapsed_ms, started_at)
+        try:
+            self._requests.record(record)
+        except Exception:  # noqa: BLE001 - the dashboard never blocks a chat reply
+            logger.warning("chat request not recorded reason=unavailable")
+            return session
+        return replace(session, request_logged=True)
 
     def _save_turn(
         self,
@@ -371,6 +412,12 @@ def _response(session_id: str, result: PolicyResult, is_new: bool) -> ChatRespon
             new_session=is_new,
         ),
     )
+
+
+def _upload_ids(offer: UploadOffer, outcome: Received) -> tuple[UUID, ...]:
+    """The rows of this upload: the new one, and the front page it completes."""
+    front = UUID(offer.front.upload_id) if offer.front else None
+    return tuple(i for i in (outcome.upload_id, front) if i is not None)
 
 
 def _check_passport(

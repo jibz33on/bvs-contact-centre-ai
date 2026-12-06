@@ -3,12 +3,6 @@ import type { DashboardMetrics } from '../../lib/metrics'
 
 const fmt = (n: number) => n.toLocaleString('en-GB')
 
-function hoursAndMinutes(minutes: number): string {
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return h ? `${h} h ${m} m` : `${m} m`
-}
-
 interface KpiRowProps {
   metrics: DashboardMetrics
   overdue: number
@@ -17,20 +11,18 @@ interface KpiRowProps {
 }
 
 export function KpiRow({ metrics, overdue, escalated }: KpiRowProps) {
-  const { totals, response } = metrics
+  const { totals, firstReplySeconds } = metrics
   const aiShare = totals.requests ? Math.round((metrics.resolvedByAi / totals.requests) * 100) : 0
   return (
     <div className="kpis" role="group" aria-label={`Totals for the last ${metrics.period} days`}>
       <div className="kpi">
         <span className="muted">Requests · last {metrics.period} days</span>
         <b>{fmt(totals.requests)}</b>
-        <span className="small muted">
-          {fmt(totals.chat)} chat · {fmt(totals.phone)} calls · {fmt(totals.email)} email
-        </span>
+        <span className="small muted">{fmt(totals.chat)} chat · calls and email not connected yet</span>
       </div>
       <div className="kpi">
         <span className="muted">Resolved by AI</span>
-        <b>{aiShare}%</b>
+        <b>{totals.requests ? `${aiShare}%` : '—'}</b>
         <span className="small muted">{fmt(metrics.resolvedByAi)} with no staff needed</span>
       </div>
       <Link className="kpi" to="/staff/tickets?tab=overdue">
@@ -41,20 +33,11 @@ export function KpiRow({ metrics, overdue, escalated }: KpiRowProps) {
         </span>
       </Link>
       <div className="kpi">
-        <span className="muted">Average first response</span>
-        {response.aiSeconds ? (
-          <>
-            <b>{response.aiSeconds} sec</b>
-            <span className="small muted">
-              AI · staff {hoursAndMinutes(response.staffMinutes)} · {Math.round(response.slaMetShare * 100)}% within SLA
-            </span>
-          </>
-        ) : (
-          <>
-            <b>—</b>
-            <span className="small muted">Not measured yet</span>
-          </>
-        )}
+        <span className="muted">AI first reply</span>
+        <b>{firstReplySeconds === null ? '—' : firstReplySeconds < 0.1 ? 'Under 0.1 sec' : `${firstReplySeconds} sec`}</b>
+        <span className="small muted">
+          {firstReplySeconds === null ? 'Not measured yet' : 'Average, from the first real question'}
+        </span>
       </div>
     </div>
   )
