@@ -248,6 +248,20 @@ def upload_offer(voice: Voice, application: Application, document: DocumentKind)
     return f"{offer}:"
 
 
+UNSUPPORTED_DOCUMENT = (
+    "Right now I can only take a passport, visa copy or Emirates ID here. For other "
+    "documents, our team can help. Would you like to upload one of those three instead?"
+)
+
+
+def upload_declined(first_name: str | None) -> str:
+    name = f", {first_name}" if first_name else ""
+    return (
+        f"No problem{name}. You can send it here any time. Is there anything else I can "
+        "help with?"
+    )
+
+
 def ask_document(voice: Voice) -> str:
     return (
         f"Happy to take it{voice.behalf}. Which document would you like to upload: "

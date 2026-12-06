@@ -26,6 +26,7 @@ Outcome = Literal[
     "status_answer",
     "missing_documents",
     "upload_offer",
+    "upload_declined",
     "ask_document",
     "offer_slots",
     "slot_booked",

@@ -38,6 +38,8 @@ from app.knowledge.faq import match_faqs
 
 __all__ = ["PolicyResult", "decide", "free_slots"]
 CASE_INTENTS = get_args(CaseIntent)
+# How a bare document name ("My passport", "Emirates ID") can be labelled.
+DOCUMENT_ANSWER_INTENTS = frozenset({"unknown", "details", "faq", "upload"})
 # Ticket replies that end with how a person will contact the customer. The others already
 # say it: an Arabic speaker continues this chat, an urgent caller without a name is asked
 # for one, and an enquiry has just asked for an email.
@@ -203,8 +205,13 @@ def _route(
     message: str, turn: Turn, identity: Identity, repository: ApplicationRepository
 ) -> PolicyResult:
     application = identity.application
+    is_asked = turn.memory.pending == "upload"
+    if (application or is_asked) and documents.declines_upload(message, is_asked):
+        return _decline_upload(turn)
     if application and third_party.asks_to_upload(message):
-        return _upload_reply(turn, application, documents.document_named(message))
+        return _upload_reply(
+            turn, application, documents.document_named(message), message
+        )
     if identity.problem:
         return _identity_error(turn, identity.problem, repository.email_lookup_enabled)
     subject = conversation.topic(message)
@@ -281,8 +288,15 @@ def _is_anonymous_urgent_request(turn: Turn) -> bool:
 
 def _active_intent(message: str, turn: Turn, has_new_details: bool) -> str:
     intent, pending = turn.understood.intent, turn.memory.pending
-    # "My passport" answers "Which document would you like to upload?".
-    if pending == "upload" and documents.document_named(message):
+    # "My passport" answers "Which document would you like to upload?". A clear other
+    # request ("what's the status of my passport?") still wins.
+    if (
+        pending == "upload"
+        and intent in DOCUMENT_ANSWER_INTENTS
+        and (
+            documents.document_named(message) or documents.other_document_named(message)
+        )
+    ):
         return "upload"
     if pending and (
         intent == "details"
@@ -409,7 +423,11 @@ def _handle(
             return _delay_on_approved(turn, application)
         case "human" | "unsupported-language" | "urgent-travel" | "complaint":
             return _escalate(message, turn, intent, application)
-        case "status" | "details" | "missing-documents" | "upload" | "reschedule":
+        case "upload":
+            if application is None:
+                raise ValueError("Case response requires a verified application")
+            return _upload_reply(turn, application, None, message)
+        case "status" | "details" | "missing-documents" | "reschedule":
             if application is None:
                 raise ValueError("Case response requires a verified application")
             return _case_answer(turn, intent, application)
@@ -541,12 +559,31 @@ def _status_fact(status: str) -> str:
     return status if phrase == status.lower() else phrase
 
 
+def _decline_upload(turn: Turn) -> PolicyResult:
+    """ "I don't want to upload it": fine, no upload button, nothing left pending."""
+    memory = replace(turn.memory, pending=None, upload_document=None)
+    first = third_party.speaker_first_name(memory)
+    return replace(turn, memory=memory).answer(
+        "upload_declined",
+        templates.upload_declined(first),
+        {"prompt": "anything else"},
+    )
+
+
 def _upload_reply(
-    turn: Turn, application: Application, named: DocumentKind | None
+    turn: Turn, application: Application, named: DocumentKind | None, message: str = ""
 ) -> PolicyResult:
     """Offer the upload for the document the customer named, said earlier, or the one
     the application is waiting for. With none of those, ask which document it is."""
     voice = third_party.voice(turn.memory, application)
+    if named is None and documents.other_document_named(message):
+        asking = replace(turn.memory, pending="upload", upload_document=None)
+        return replace(turn, memory=asking).answer(
+            "ask_document",
+            templates.UNSUPPORTED_DOCUMENT,
+            {"ref": application.ref, "prompt": "which document"},
+            (*templates.DOCUMENT_CHIPS, templates.PERSON),
+        )
     document = (
         named
         or turn.memory.upload_document

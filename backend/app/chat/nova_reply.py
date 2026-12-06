@@ -47,6 +47,12 @@ FIXED_OUTCOMES = frozenset(
         "enquiry_email",
         "ask_for_surname",
         "ask_for_other",
+        # Document replies sit beside upload buttons and must be exact: live Nova
+        # invented a missing passport, a received passport and upload links.
+        "missing_documents",
+        "upload_offer",
+        "ask_document",
+        "upload_declined",
     }
 )
 

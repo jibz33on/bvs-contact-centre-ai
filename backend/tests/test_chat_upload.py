@@ -177,3 +177,163 @@ def test_nova_is_told_what_an_upload_request_is() -> None:
     from app.chat.prompts import UNDERSTANDING_PROMPT
 
     assert "- upload:" in UNDERSTANDING_PROMPT
+
+
+# --- Gaps found by the Codex conversation test ---
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "I don't want to upload my passport.",
+        "I do not want to send my Emirates ID",
+        "I won't upload it now",
+    ],
+)
+def test_a_decline_is_acknowledged_without_an_upload(message: str) -> None:
+    _, declined = conversation(OMAR, message)
+
+    assert declined.outcome == "upload_declined"
+    assert not declined.actions
+    assert declined.reply.startswith("No problem")
+    assert declined.memory.pending is None
+    assert declined.memory.upload_document is None
+
+
+@pytest.mark.parametrize("answer", ["no", "not now", "No thanks", "never mind"])
+def test_a_short_no_to_which_document_cancels_the_upload(answer: str) -> None:
+    *_, declined = conversation(OMAR, "I'd like to send a document", answer)
+
+    assert declined.outcome == "upload_declined"
+    assert not declined.actions
+    assert declined.memory.pending is None
+
+
+def test_a_status_question_beats_a_pending_upload_question() -> None:
+    *_, status = conversation(
+        OMAR,
+        "I'd like to send a document",
+        "Actually, what's the status of my passport?",
+    )
+
+    assert status.outcome == "status_answer"
+    assert not any(isinstance(a, RequestUploadAction) for a in status.actions)
+    assert status.memory.pending is None
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "I've got the passport copy, where does it go?",
+        "I have my Emirates ID, where do I put it?",
+        "how do I send it? it's my passport",
+    ],
+)
+def test_asking_where_a_named_document_goes_is_an_upload(message: str) -> None:
+    assert understand_with_rules(message).intent == "upload"
+
+
+def test_where_does_it_go_without_a_document_is_not_an_upload() -> None:
+    assert understand_with_rules("where does it go?").intent != "upload"
+
+
+@pytest.mark.parametrize("customer", [OMAR, AISHA])
+def test_an_unsupported_document_is_named_honestly(customer: str) -> None:
+    _, asked = conversation(customer, "Can I upload my driver's licence?")
+
+    assert asked.outcome == "ask_document"
+    assert not asked.actions
+    assert "Happy to take it" not in asked.reply
+    assert "passport, visa copy or Emirates ID" in asked.reply
+    assert "our team" in asked.reply
+    assert "Talk to a person" in [chip.label for chip in asked.chips]
+
+
+# --- Nova rewording found by the Codex live test ---
+
+
+@pytest.mark.parametrize(
+    "messages",
+    [
+        (OMAR, "Can I send you my passport?"),
+        (OMAR, "I'd like to send a document"),
+        (OMAR, "I don't want to upload my passport."),
+        (OMAR, "Which documents are missing?"),
+        (AISHA, "Which documents are missing?"),
+        (OMAR, "Can I upload my driver's licence?"),
+    ],
+)
+def test_document_replies_keep_their_exact_wording(messages: tuple[str, ...]) -> None:
+    from app.chat.nova_reply import is_fixed
+
+    *_, last = conversation(*messages)
+
+    assert is_fixed(last)
+
+
+STATUS_DRAFT = (
+    "Thanks, Omar. Your visit visa application **BVS-10102** is **approved**. "
+    "The visa will be emailed within 24 hours."
+)
+STATUS_FACTS = {"ref": "BVS-10102", "status": "approved", "service": "Visit visa"}
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "[here](https://example.com)",
+        "[here](link)",
+        "www.bvsglobal.com",
+        "bvs.ae/upload",
+    ],
+)
+def test_a_reply_with_a_link_the_draft_never_gave_is_rejected(link: str) -> None:
+    from app.chat.reply_check import is_grounded
+
+    reply = (
+        f"Great news, Omar: your visit visa (**BVS-10102**) is **approved** and will be "
+        f"emailed within 24 hours. More at {link}."
+    )
+
+    assert not is_grounded(reply, STATUS_DRAFT, STATUS_FACTS, "status_answer")
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "I've got your passport.",
+        "We have your passport copy now.",
+        "Thanks for sending your passport.",
+    ],
+)
+def test_a_reply_claiming_a_document_arrived_is_rejected(claim: str) -> None:
+    from app.chat.reply_check import is_grounded
+
+    reply = (
+        f"{claim} Your visit visa (**BVS-10102**) is **approved** and will be emailed "
+        "within 24 hours."
+    )
+
+    assert not is_grounded(reply, STATUS_DRAFT, STATUS_FACTS, "status_answer")
+
+
+def test_a_reply_naming_a_different_status_is_rejected() -> None:
+    from app.chat.reply_check import is_grounded
+
+    reply = (
+        "Thanks, Omar. We're still reviewing things, but your visit visa "
+        "(**BVS-10102**) is **approved** and will be emailed within 24 hours."
+    )
+
+    assert not is_grounded(reply, STATUS_DRAFT, STATUS_FACTS, "status_answer")
+
+
+def test_a_faithful_status_rewording_is_still_accepted() -> None:
+    from app.chat.reply_check import is_grounded
+
+    reply = (
+        "Good news, Omar! Your visit visa (**BVS-10102**) is **approved**, and it will "
+        "be emailed to you within 24 hours."
+    )
+
+    assert is_grounded(reply, STATUS_DRAFT, STATUS_FACTS, "status_answer")

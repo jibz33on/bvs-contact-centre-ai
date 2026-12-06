@@ -84,6 +84,22 @@ CLAIM_STEMS = (
     "payment",
     "paid",
     "owe",
+    # Status words: "we're reviewing it" about an approved visa is a wrong status.
+    "review",
+    "embassy",
+    "biometric",
+)
+# "I've got your passport", "thanks for sending your passport": a document arrived.
+RECEIPT_CLAIM = re.compile(
+    r"\b(?:got|have|received|recieved)\s+(?:your|the|her|his|their)\s+(?:\w+\s+)?"
+    r"(?:passport|visa|emirates|id|document|copy|scan|file)"
+    r"|\bthanks?(?:\s+you)?\s+for\s+(?:sending|uploading|sharing|attaching)\b",
+    re.IGNORECASE,
+)
+# A link or web address. The chat's upload button is the only place to send files.
+LINK = re.compile(
+    r"\]\(|https?://|\bwww\.|\b[\w-]+\.(?:com|ae|net|org|io|co)\b",
+    re.IGNORECASE,
 )
 LEAK_MARKERS = ("draft reply", "decision:", "customer first name", REDACTED.lower())
 # A reply must still ask for the thing the decision asks for.
@@ -176,7 +192,12 @@ def _negates_a_fact(reply: str, facts: Mapping[str, str]) -> bool:
 
 
 def _claims(text: str) -> set[str]:
-    return {stem for stem in CLAIM_STEMS if re.search(rf"\b{stem}", text.lower())}
+    claims = {stem for stem in CLAIM_STEMS if re.search(rf"\b{stem}", text.lower())}
+    if RECEIPT_CLAIM.search(text):
+        claims.add("document arrived")
+    if LINK.search(text):
+        claims.add("link")
+    return claims
 
 
 def _keeps_facts(

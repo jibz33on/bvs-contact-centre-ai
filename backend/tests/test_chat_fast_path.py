@@ -85,3 +85,20 @@ def test_service_upset_prompt_still_calls_nova() -> None:
     response = send(make_service(client), "my visa is late")
     assert len(client.calls) == 1
     assert response.meta.source == "nova"
+
+
+@pytest.mark.parametrize(
+    "message", ["I want to upload my passport", "How do I upload documents?"]
+)
+def test_upload_name_prompt_keeps_its_own_reason(message: str) -> None:
+    result = decide(
+        message,
+        understand_with_rules(message),
+        SessionMemory(),
+        InMemoryApplicationRepository(),
+    )
+    variants = [fast_reply(result, str(UUID(int=1)), n) for n in range(3)]
+
+    assert all(v is not None and v.reply == result.reply for v in variants)
+    assert all(v.reply_source == "template" for v in variants)
+    assert result.reply.startswith("Sure. So I attach it to the right application,")

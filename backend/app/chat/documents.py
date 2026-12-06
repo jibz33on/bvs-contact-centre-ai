@@ -54,6 +54,32 @@ _WHAT_IS_NEEDED = re.compile(
     r"^\s*(?:which|what)\b.*\b(?:need|needed|missing|should|upload|send|required)\b",
     re.IGNORECASE,
 )
+# "I've got the passport copy, where does it go?": an upload when a document is named.
+_WHERE_DOES_IT_GO = re.compile(
+    r"\bwhere\s+(?:does|do|should|can|shall)\s+(?:it|i|this|they|that)\s+"
+    r"(?:go|put|send|upload|attach|submit|leave)\b"
+    rf"|\bhow\s+(?:do|can|should)\s+i\s+{_VERB}\b",
+    re.IGNORECASE,
+)
+# "I don't want to upload my passport", "I won't send it now".
+_DECLINE = re.compile(
+    r"\b(?:don'?t|don’t|do\s+not|won'?t|won’t|will\s+not|not\s+going\s+to)\s+"
+    rf"(?:\w+\s+){{0,2}}?{_VERB}\b",
+    re.IGNORECASE,
+)
+# A short "no" to "Which document would you like to upload?".
+_SHORT_NO = re.compile(
+    r"^\s*(?:no|nope|nah|not\s+now|no\s+thanks?(?:\s+you)?|never\s*mind|cancel"
+    r"|maybe\s+later|later)\s*[.!]*\s*$",
+    re.IGNORECASE,
+)
+# Documents people may try to send that the chat can't take yet.
+_OTHER_DOCUMENT = re.compile(
+    r"\b(?:driv\w*\s+licen[cs]e|licen[cs]e|degree|diploma|certificate|transcripts?"
+    r"|bank\s+statement|payslips?|salary|tenancy|ejari|noc|birth|marriage|cv|resume"
+    r")\b",
+    re.IGNORECASE,
+)
 
 
 def document_named(text: str) -> DocumentKind | None:
@@ -68,6 +94,19 @@ def blocker_document(blocker: str | None) -> DocumentKind | None:
 
 def wants_to_send(text: str) -> bool:
     """The customer wants to send a document now, not ask which ones are needed."""
-    if _WHAT_IS_NEEDED.search(text) or _THEY_SEND.search(text):
+    if _WHAT_IS_NEEDED.search(text) or _THEY_SEND.search(text) or _DECLINE.search(text):
         return False
+    if _WHERE_DOES_IT_GO.search(text) and document_named(text):
+        return True
     return bool(_SEND.search(text) or _HANDING_OVER.search(text) or _MAY_I.search(text))
+
+
+def declines_upload(text: str, is_asked: bool) -> bool:
+    """ "I don't want to upload it", or a short "no" when the chat just asked which
+    document to upload."""
+    return bool(_DECLINE.search(text) or (is_asked and _SHORT_NO.search(text)))
+
+
+def other_document_named(text: str) -> bool:
+    """The customer names a document the chat can't take, and none it can."""
+    return document_named(text) is None and bool(_OTHER_DOCUMENT.search(text))
