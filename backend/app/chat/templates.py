@@ -490,6 +490,19 @@ def upload_rejected(reason: str, file_name: str | None) -> str:
     return _REJECTED[reason].format(name=name[:MAX_SHOWN_NAME])
 
 
+ADD_BACK_PAGE = "If you have the back page too, you can add it here:"
+
+
+def back_page_received(
+    first_name: str | None, whose: str, document: DocumentKind
+) -> str:
+    thanks = f"Thanks, {first_name}." if first_name else "Thanks."
+    return (
+        f"{thanks} I've received the back page of {whose} {DOCUMENT_LABELS[document]} "
+        "and saved it securely. Our team will check it and get back to you."
+    )
+
+
 def upload_received(
     first_name: str | None, whose: str, document: DocumentKind, files: int
 ) -> str:

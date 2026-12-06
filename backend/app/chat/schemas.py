@@ -126,6 +126,8 @@ class RequestUploadAction(CamelModel):
     type: Literal["requestUpload"] = "requestUpload"
     ref: str
     document: DocumentKind
+    # "back" after one passport photo: the button reads "Add back page".
+    page: Literal["back"] | None = None
 
 
 ChatAction = Annotated[

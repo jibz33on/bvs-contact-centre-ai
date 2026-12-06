@@ -37,8 +37,10 @@ const SAMPLE_LABEL: Record<DocumentKind, string> = { passport: 'Passport', 'visa
 const SPOKEN: Record<DocumentKind, string> = { passport: 'passport', 'visa-copy': 'visa copy', 'emirates-id': 'Emirates ID' }
 
 /** The real upload button for the document the backend asked for, then a sample of it
- * as a demo backup when the demo has one for this customer. */
-export function requestedUploadChip(ref: string, document: DocumentKind): Chip[] {
+ * as a demo backup when the demo has one for this customer. After one passport photo
+ * the button asks for just the back page, with no sample. */
+export function requestedUploadChip(ref: string, document: DocumentKind, page?: 'back' | null): Chip[] {
+  if (page === 'back') return [{ label: 'Add back page', uploadDocument: document }]
   const real: Chip = { label: `Upload ${SPOKEN[document]}`, uploadDocument: document }
   const samples = uploadChips(ref)
     .filter((c) => c.label === SAMPLE_LABEL[document])

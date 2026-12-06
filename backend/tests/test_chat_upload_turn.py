@@ -195,3 +195,49 @@ def test_a_received_passport_belongs_only_to_its_own_case() -> None:
 
     assert "received" not in missing.reply
     assert any(action.type == "requestUpload" for action in missing.actions)
+
+
+FRONT = [IncomingFile("front.jpg", files.jpeg())]
+
+
+def test_one_passport_photo_offers_to_add_the_back_page() -> None:
+    chat = offered(AISHA, "Can I send my passport?")
+
+    reply = chat.upload(FRONT)
+
+    assert reply.reply.startswith("Thanks, Aisha. I've received your passport (1 file)")
+    assert "back page too" in reply.reply
+    assert reply.actions == (
+        RequestUploadAction(ref="BVS-10234", document="passport", page="back"),
+    )
+
+
+def test_the_back_page_is_received_and_not_asked_for_again() -> None:
+    chat = offered(AISHA, "Can I send my passport?")
+    chat.upload(FRONT)
+
+    reply = chat.upload([IncomingFile("back.png", files.png())])
+
+    assert "received the back page of your passport" in reply.reply
+    assert not reply.actions
+    assert chat.upload(FRONT) is None  # the offer is closed now
+    assert len(chat.documents.uploads) == 2
+
+
+def test_a_passport_pdf_or_two_photos_needs_no_back_page_button() -> None:
+    for upload in ([IncomingFile("passport.pdf", files.pdf())], PHOTOS):
+        chat = offered(AISHA, "Can I send my passport?")
+
+        reply = chat.upload(upload)
+
+        assert "back page" not in reply.reply
+        assert not reply.actions
+
+
+def test_only_a_passport_gets_the_back_page_button() -> None:
+    chat = offered(AISHA, "Can I send my Emirates ID?")
+
+    reply = chat.upload(FRONT)
+
+    assert "back page" not in reply.reply
+    assert not reply.actions

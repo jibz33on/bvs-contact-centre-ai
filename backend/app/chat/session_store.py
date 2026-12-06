@@ -64,6 +64,8 @@ class UploadOffer:
 
     ref: str
     document: DocumentKind
+    # Open again after one passport photo, just for its back page.
+    is_back_page: bool = False
 
 
 @dataclass(frozen=True)

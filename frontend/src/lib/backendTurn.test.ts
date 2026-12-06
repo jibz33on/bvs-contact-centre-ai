@@ -126,6 +126,15 @@ describe('backendTurn', () => {
     expect(turn.chips.some((chip) => chip.upload)).toBe(false)
   })
 
+  it('labels the button for a passport back page and offers no sample', () => {
+    const request = { type: 'requestUpload' as const, ref: 'BVS-10234', document: 'passport' as const, page: 'back' as const }
+
+    const turn = backendTurn({ ...base, response: reply({ actions: [request] }) })
+
+    expect(turn.chips[0]).toEqual({ label: 'Add back page', uploadDocument: 'passport' })
+    expect(turn.chips.some((chip) => chip.upload)).toBe(false)
+  })
+
   it('keeps a sample document as a demo backup when one exists', () => {
     const request = { type: 'requestUpload' as const, ref: 'BVS-10234', document: 'emirates-id' as const }
 

@@ -39,6 +39,8 @@ class FileStore(Protocol):
 class Received:
     document: DocumentKind
     file_count: int
+    # One photo or scan (not a PDF) may be only one side of a two-sided document.
+    is_single_image: bool = False
 
 
 @dataclass(frozen=True)
@@ -94,7 +96,8 @@ class DocumentIntake:
             # files stay (and expire after 30 days); the customer retries.
             return NotSaved()
         logger.info("document upload received files=%d", len(stored))
-        return Received(document, len(stored))
+        is_single_image = len(stored) == 1 and stored[0].kind != "pdf"
+        return Received(document, len(stored), is_single_image)
 
     def _store(
         self,

@@ -42,7 +42,7 @@ export type BackendAction =
       contactEmail?: string | null
     }
   | { type: 'appointmentBooked'; ref: string; slot: string }
-  | { type: 'requestUpload'; ref: string; document: DocumentKind }
+  | { type: 'requestUpload'; ref: string; document: DocumentKind; page?: 'back' | null }
   /** The customer gave an email after a ticket was opened: put it on that ticket. */
   | { type: 'contactEmail'; email: string }
 

@@ -28,7 +28,8 @@ def remember_offer(result: PolicyResult) -> PolicyResult:
     memory = result.memory
     offers = [a for a in result.actions if isinstance(a, RequestUploadAction)]
     if offers:
-        offer = UploadOffer(offers[-1].ref, offers[-1].document)
+        last = offers[-1]
+        offer = UploadOffer(last.ref, last.document, last.page == "back")
         if offer != memory.upload_offer:  # same offer: keep counting failed tries
             memory = replace(memory, upload_offer=offer, upload_failures=())
     elif memory.upload_offer and memory.upload_offer.ref != memory.ref:
@@ -54,27 +55,11 @@ def after_upload(
     application: Application | None,
 ) -> PolicyResult:
     turn = Turn(UPLOADED, memory)
-    button = (RequestUploadAction(ref=offer.ref, document=offer.document),)
+    button = (_button(offer),)
     facts = {"ref": offer.ref, "document": DOCUMENT_LABELS[offer.document]}
     match outcome:
-        case Received(document=document, file_count=count):
-            arrived = UploadOffer(offer.ref, document)
-            received = memory.documents_received
-            done = replace(
-                memory,
-                upload_offer=None,
-                upload_failures=(),
-                documents_received=received
-                if arrived in received
-                else (*received, arrived),
-            )
-            return replace(turn, memory=done).answer(
-                "upload_received",
-                templates.upload_received(
-                    speaker_first_name(done), _whose(done, application), document, count
-                ),
-                facts,
-            )
+        case Received():
+            return _received(turn, offer, outcome, application, facts)
         case NotSaved():
             return turn.answer(
                 "upload_rejected", templates.UPLOAD_NOT_SAVED, facts, (), button
@@ -92,6 +77,53 @@ def after_upload(
                 (),
                 button,
             )
+
+
+def _button(offer: UploadOffer) -> RequestUploadAction:
+    page = "back" if offer.is_back_page else None
+    return RequestUploadAction(ref=offer.ref, document=offer.document, page=page)
+
+
+def _received(
+    turn: Turn,
+    offer: UploadOffer,
+    outcome: Received,
+    application: Application | None,
+    facts: dict[str, str],
+) -> PolicyResult:
+    """Say it arrived. One passport photo may be just the front, so the offer stays
+    open once more for the back page; everything else closes it."""
+    memory = turn.memory
+    arrived = UploadOffer(offer.ref, outcome.document)
+    received = memory.documents_received
+    if arrived not in received:
+        received = (*received, arrived)
+    wants_back = (
+        outcome.document == "passport"
+        and outcome.is_single_image
+        and not offer.is_back_page
+    )
+    back_offer = replace(offer, is_back_page=True) if wants_back else None
+    done = replace(
+        memory, upload_offer=back_offer, upload_failures=(), documents_received=received
+    )
+    first_name = speaker_first_name(done)
+    whose = _whose(done, application)
+    if offer.is_back_page:
+        reply = templates.back_page_received(first_name, whose, outcome.document)
+    else:
+        reply = templates.upload_received(
+            first_name, whose, outcome.document, outcome.file_count
+        )
+    if back_offer is None:
+        return replace(turn, memory=done).answer("upload_received", reply, facts)
+    return replace(turn, memory=done).answer(
+        "upload_received",
+        f"{reply} {templates.ADD_BACK_PAGE}",
+        facts,
+        (),
+        (_button(back_offer),),
+    )
 
 
 def _whose(memory: SessionMemory, application: Application | None) -> str:
