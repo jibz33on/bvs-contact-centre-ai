@@ -144,6 +144,8 @@ def test_catalogue_entries_are_bounded_unique_and_specific() -> None:
         ("i wanna come to dubai", "visit-visa-documents"),
         ("what do i need to visit dubai", "visit-visa-documents"),
         ("travel to the uae", "visit-visa-documents"),
+        ("what documents do you need for travel visa ?", "travel-visas"),
+        ("do you help with a visa for travel to europe?", "travel-visas"),
         ("what are your opening hours?", "opening-hours"),
         ("when do you close?", "opening-hours"),
     ],
@@ -158,3 +160,34 @@ def test_expanded_faq_matches_customer_language(question: str, entry_id: str) ->
 @pytest.mark.parametrize("entry", FAQ, ids=lambda entry: entry.id)
 def test_faq_answers_keep_sample_wording(entry) -> None:
     assert entry.answer.startswith("Sample")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "message",
+    [
+        "What documents do you need for travel visa ?",
+        "do you help with travel insurance",
+        "my visa is needed for travel",
+        "I like to travel",
+    ],
+)
+def test_travel_without_a_date_is_not_urgent(message: str) -> None:
+    assert understand_with_rules(message).urgent is False
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "message",
+    [
+        "I fly tomorrow and my visa isn't here",
+        "I travel next week and need my visa",
+        "I am travelling on Monday, where is my visa?",
+        "travelling in 3 days, is my visa ready?",
+        "next week I travel to London",
+        "I have a flight on Friday",
+        "this is urgent",
+    ],
+)
+def test_travel_soon_is_still_urgent(message: str) -> None:
+    assert understand_with_rules(message).urgent is True

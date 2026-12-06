@@ -102,8 +102,16 @@ CLOSING = re.compile(
     rf"^{_CLOSING_WORD}(?:[\s,.!]+{_CLOSING_WORD})*[\s,.!]*$", re.ASCII
 )
 CLOSING_REQUIRED = re.compile(r"thank|thx|\bty\b|cheers|bye|see you|have a", re.ASCII)
+_SOON = (
+    r"(today|tonight|tomorrow|this week|next week|"
+    r"(mon|tues|wednes|thurs|fri|satur|sun)day|in (\d+|two|three|a few) days)"
+)
+# "Travel" alone is not urgent ("what do I need for a travel visa?"); travel with a
+# date close by is ("I'm travelling next week", "next week I travel").
 URGENT = re.compile(
-    r"\b(fly|flight|travel\w*|tomorrow|urgent|asap|saturday|in (2|two) days)\b",
+    r"\b(fly|flight|tomorrow|urgent|asap|saturday|in (2|two) days)\b"
+    rf"|\btravel\w*\b(\W+\w+){{0,4}}?\W+{_SOON}\b"
+    rf"|\b{_SOON}(\W+\w+){{0,4}}?\W+travel\w*\b",
     re.ASCII,
 )
 FRUSTRATED = re.compile(r"unacceptable|angry|worst|terrible|ridiculous|still not|!")

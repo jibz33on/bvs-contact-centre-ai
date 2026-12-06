@@ -166,6 +166,8 @@ FAQ = (
             "australia visa",
             "e-visa",
             "evisa",
+            "travel visa",
+            "visa for travel",
         ),
         "Sample travel support covers Schengen, UK, USA, Canada, Australia and e-visas. Tell us "
         "your nationality, destination, purpose and dates for a suitable document checklist. "
