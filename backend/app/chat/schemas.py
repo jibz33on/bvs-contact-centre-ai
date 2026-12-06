@@ -11,6 +11,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from pydantic.alias_generators import to_camel
 
+from app.chat.documents import DocumentKind
+
 MAX_MESSAGE_CHARS = 500  # same limit as the chat input box
 
 EscalationReason = Literal[
@@ -25,7 +27,13 @@ EscalationReason = Literal[
 
 
 CaseIntent = Literal[
-    "status", "missing-documents", "reschedule", "complaint", "details", "urgent-travel"
+    "status",
+    "missing-documents",
+    "upload",
+    "reschedule",
+    "complaint",
+    "details",
+    "urgent-travel",
 ]
 Priority = Literal["High", "Medium", "Low"]
 # Tickets go to one of three teams; anything that is not visas or money starts at the Front desk.
@@ -112,9 +120,11 @@ class AppointmentBookedAction(CamelModel):
 
 
 class RequestUploadAction(CamelModel):
+    """Show the customer an upload for this document on this verified application."""
+
     type: Literal["requestUpload"] = "requestUpload"
     ref: str
-    document: str
+    document: DocumentKind
 
 
 ChatAction = Annotated[

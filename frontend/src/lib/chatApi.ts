@@ -21,6 +21,9 @@ export type EscalationReason =
   | 'new-enquiry'
   | 'case-lookup'
 
+/** The documents the chat can ask a customer to upload. */
+export type DocumentKind = 'passport' | 'visa-copy' | 'emirates-id'
+
 export type BackendAction =
   | {
       type: 'escalate'
@@ -38,7 +41,7 @@ export type BackendAction =
       contactEmail?: string | null
     }
   | { type: 'appointmentBooked'; ref: string; slot: string }
-  | { type: 'requestUpload'; ref: string; document: string }
+  | { type: 'requestUpload'; ref: string; document: DocumentKind }
   /** The customer gave an email after a ticket was opened: put it on that ticket. */
   | { type: 'contactEmail'; email: string }
 

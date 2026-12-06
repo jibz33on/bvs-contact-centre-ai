@@ -89,7 +89,7 @@ def test_pending_status_waits_for_a_matching_name_and_reference() -> None:
     assert_case_is_private(name)
     assert status.memory.pending is None and status.facts["blocker"] == "passport copy"
     assert status.actions == (
-        RequestUploadAction(ref="BVS-10234", document="passport copy"),
+        RequestUploadAction(ref="BVS-10234", document="passport"),
     )
 
 
@@ -200,7 +200,7 @@ def test_long_delay_escalates_and_follow_up_does_not_emit_a_second_action() -> N
         "Complaints",
     )
     assert action.rule == "Complaint + delay over 10 days → High"
-    assert upload == RequestUploadAction(ref="BVS-10234", document="passport copy")
+    assert upload == RequestUploadAction(ref="BVS-10234", document="passport")
     assert all(
         part in f"{first.reply} {first.footer}"
         for part in ("I'm sorry", "14 days", "passport copy", "within 2 hours")

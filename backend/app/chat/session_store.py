@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 from app.cases.application import Application
+from app.chat.documents import DocumentKind
 from app.chat.schemas import CaseIntent, ChatResponse, EscalationReason, Priority, Team
 
 Role = Literal["customer", "assistant"]
@@ -85,6 +86,8 @@ class SessionMemory:
     # Asking about someone else's application ("for my sister"), and the speaker's name.
     asking_for: str | None = None
     speaker: str | None = None
+    # The document a customer said they want to send, kept until the upload is offered.
+    upload_document: DocumentKind | None = None
 
 
 @dataclass(frozen=True)

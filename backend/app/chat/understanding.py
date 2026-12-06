@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Literal
 
 from botocore.exceptions import ConnectTimeoutError, ReadTimeoutError
 
+from app.chat.documents import wants_to_send
 from app.chat.edge_cases import EMAIL, NEW_ENQUIRY_LABEL, REF, is_new_enquiry
 from app.knowledge.faq import match_faq
 
@@ -23,6 +24,7 @@ Intent = Literal[
     "new-enquiry",
     "status",
     "missing-documents",
+    "upload",
     "reschedule",
     "faq",
     "complaint",
@@ -41,6 +43,7 @@ INTENT_LABELS: dict[Intent, str] = {
     "new-enquiry": NEW_ENQUIRY_LABEL,
     "status": "Application status",
     "missing-documents": "Missing documents",
+    "upload": "Sending a document",
     "reschedule": "Rescheduling",
     "faq": "General question",
     "complaint": "Complaint",
@@ -200,6 +203,8 @@ def _pick_intent(text: str, has_ref: bool) -> tuple[Intent, int]:
     early = _pattern_intent(text, EARLY_PATTERNS)
     if early:
         return early
+    if wants_to_send(text):
+        return "upload", 2
     faq = match_faq(text)
     # A strong general FAQ match beats a generic case question without a reference.
     if faq and faq.score >= FAQ_PRIORITY_SCORE and not has_ref:

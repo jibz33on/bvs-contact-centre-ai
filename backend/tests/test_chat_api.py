@@ -201,7 +201,7 @@ def test_status_resumes_after_name_then_reference(client: TestClient) -> None:
     assert last.actions[0].model_dump() == {
         "type": "requestUpload",
         "ref": "BVS-10234",
-        "document": "passport copy",
+        "document": "passport",
     }
 
 
@@ -312,7 +312,7 @@ def test_complaint_handoff_serializes_triage_and_does_not_repeat(
     assert upload == {
         "type": "requestUpload",
         "ref": "BVS-10234",
-        "document": "passport copy",
+        "document": "passport",
     }
     assert "within 2 hours" in body["reply"] and "#" not in body["reply"]
     assert "Visa team" in repeated["reply"] and repeated["actions"] == []

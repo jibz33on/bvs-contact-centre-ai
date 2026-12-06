@@ -1,6 +1,7 @@
 """Customer-facing wording for the deterministic chat policy."""
 
 from app.cases.applications import Application
+from app.chat.documents import DOCUMENT_LABELS, DocumentKind, blocker_document
 from app.chat.schemas import Chip, EscalationReason, Priority
 from app.chat.session_store import Escalation
 from app.chat.third_party import Voice
@@ -72,6 +73,11 @@ RESCHEDULE = Chip(
 )
 FEES = Chip(label="Fees", say="How much does a visit visa cost?")
 PERSON = Chip(label="Talk to a person", say="I want to talk to a person")
+DOCUMENT_CHIPS = (
+    Chip(label="Passport", say="My passport"),
+    Chip(label="Visa copy", say="My visa copy"),
+    Chip(label="Emirates ID", say="My Emirates ID"),
+)
 ENQUIRY = Chip(label="Open an enquiry", say="I don't have my reference")
 TOO_LONG = Chip(
     label="This is taking too long", say="This is taking too long, it has been 2 weeks!"
@@ -96,15 +102,20 @@ def closing(name: str | None) -> str:
     return f"You're welcome{', ' + first if first else ''}! If there's anything else, just ask."
 
 
-def ask_for_details(name: str | None, has_ref: bool, is_complaint: bool) -> str:
+def ask_for_details(
+    name: str | None, has_ref: bool, is_complaint: bool, is_upload: bool = False
+) -> str:
     if name:
         return f"{_thanks(name)}{ASK_REFERENCE}"
-    opening = (
-        "I'm sorry to hear that. I can look into it right away."
-        if is_complaint
-        else "Sure, I can check that for you."
-    )
+    if is_complaint:
+        opening = "I'm sorry to hear that. I can look into it right away."
+    elif is_upload:
+        opening = "Sure. So I attach it to the right application,"
+    else:
+        opening = "Sure, I can check that for you."
     question = "Could you share your full name?" if has_ref else ASK_DETAILS
+    if is_upload:
+        question = question[0].lower() + question[1:]
     return f"{opening} {question}"
 
 
@@ -216,10 +227,31 @@ def missing(voice: Voice, application: Application) -> str:
     return f"Good news: nothing is missing for **{application.ref}**."
 
 
-def upload_offer(voice: Voice, application: Application) -> str:
+def upload_offer(voice: Voice, application: Application, document: DocumentKind) -> str:
+    """Yes to sending a document. A different document than the one the application is
+    waiting for is welcome too, with a reminder of the missing one."""
+    owner = _owner_in_sentence(voice)
+    if document == blocker_document(application.blocker):
+        return (
+            f"Yes, you can upload {owner} **{application.blocker}** "
+            f"here{voice.behalf}, and I'll check it straight away:"
+        )
+    offer = (
+        f"Yes, you can upload {owner} {DOCUMENT_LABELS[document]} "
+        f"here{voice.behalf}, and I'll check it straight away"
+    )
+    if application.blocker:
+        return (
+            f"{offer}. We also still need {owner} **{application.blocker}**, so please "
+            "send that next."
+        )
+    return f"{offer}:"
+
+
+def ask_document(voice: Voice) -> str:
     return (
-        f"Yes, you can upload {_owner_in_sentence(voice)} **{application.blocker}** "
-        f"here{voice.behalf}, and I'll check it straight away:"
+        f"Happy to take it{voice.behalf}. Which document would you like to upload: "
+        "passport, visa copy or Emirates ID?"
     )
 
 

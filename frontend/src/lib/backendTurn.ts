@@ -5,7 +5,7 @@ import type { Application, CaseAction, ChatMemory, Chip, Ticket } from '../store
 import type { Turn } from './assistant'
 import type { BackendAction, ChatFailure, ChatReply } from './chatApi'
 import { createChatTicket, maskEmail } from './chatTickets'
-import { blockerUploadChip } from './uploads'
+import { requestedUploadChip } from './uploads'
 
 export interface BackendTurnContext {
   response: ChatReply
@@ -98,7 +98,7 @@ export function backendTurn(ctx: BackendTurnContext): Turn {
         { type: 'eventLogged', event: { id: ctx.newId(), text: `AI moved ${action.ref} appointment to ${action.slot}`, at: ctx.now } },
       )
     } else {
-      before.push(...blockerUploadChip(ctx.applications[action.ref]))
+      before.push(...requestedUploadChip(action.ref, action.document))
     }
   }
 

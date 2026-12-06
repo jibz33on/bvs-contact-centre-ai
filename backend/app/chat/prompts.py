@@ -29,8 +29,12 @@ Intent definitions:
   "I want to apply for a work visa", "how do I get my degree attested?".
 - status: checking an existing application's progress, including an implied enquiry;
   "I submitted my visa application last week", "any update?".
-- missing-documents: asks what documents are missing or how to submit them;
+- missing-documents: asks what documents are missing or still needed;
   "What else do you need?", "which document should I upload?".
+- upload: wants to send or upload a document now (passport, visa copy, Emirates ID);
+  "Can I send you my passport?", "here is my Emirates ID", "I'd like to upload a
+  document", "can I send it for her?". Asking WHICH document is needed is
+  missing-documents, not upload.
 - reschedule: booking or changing an existing appointment;
   "Can I move my appointment?", "another slot please".
 - faq: a general question about BVS services, fees, hours, or processing times;

@@ -189,8 +189,9 @@ def _keeps_facts(
         is_just_said = key != "team" and value in said
         if value and value not in text and not is_just_said:
             return False
-    if not _keywords(facts.get("blocker", "")) <= set(_words(reply)):
-        return False
+    for key in ("blocker", "document"):
+        if not _keywords(facts.get(key, "")) <= set(_words(reply)):
+            return False
     required = REQUIRED_WORDS.get(outcome or "")
     if facts.get("prompt") == "full name":
         required = "name"

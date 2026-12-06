@@ -109,7 +109,7 @@ REQUEST_WORDS = frozenset({
     "late", "payment", "reference", "refund", "status", "unacceptable", "visa", "weeks",
 })
 # fmt: on
-REQUEST_INTENTS = ("reschedule", "missing-documents", "status", "faq")
+REQUEST_INTENTS = ("reschedule", "missing-documents", "upload", "status", "faq")
 HUMAN_REQUEST = re.compile(
     r"\b(?:(?:speak|talk) (?:to|with)|connect me|transfer me|real agent"
     r"|(?:want|need|get) (?:a |an |the )?(?:person|human|someone|agent))\b",

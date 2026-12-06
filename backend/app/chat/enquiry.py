@@ -293,12 +293,14 @@ OTHER_REQUESTS = frozenset(
         "nonsense",
         "reschedule",
         "missing-documents",
+        "upload",
     }
 )
 # What the customer asked for before saying they have no reference.
 NEED_FROM_PENDING = {
     "status": "an update on progress",
     "missing-documents": "help with a document",
+    "upload": "help with a document",
     "reschedule": "help with an appointment",
     "complaint": "help with a delay",
     "urgent-travel": "an urgent update",

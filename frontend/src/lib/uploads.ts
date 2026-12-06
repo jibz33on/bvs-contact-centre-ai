@@ -2,6 +2,7 @@
 // each one, compare them, update the application and ticket, and reply.
 import { CHAT_UPLOADS, SAMPLE_DOCUMENTS } from '../data/sampleDocuments'
 import type { Application, CaseAction, ChatMemory, Chip, StoredDocument, Ticket } from '../store/types'
+import type { DocumentKind } from './chatApi'
 import { createChatTicket } from './chatTickets'
 import { checkDocument, type DocumentResult } from './documentChecks'
 import { crossCheck } from './documentSets'
@@ -30,6 +31,16 @@ const PASSPORT_BLOCKER = 'passport copy'
 /** The upload options for a customer, as chat chips. Empty when the demo has none for them. */
 export function uploadChips(ref?: string): Chip[] {
   return (ref ? (CHAT_UPLOADS[ref] ?? []) : []).map((u) => ({ label: u.label, upload: u.ids }))
+}
+
+const SAMPLE_LABEL: Record<DocumentKind, string> = { passport: 'Passport', 'visa-copy': 'Visa copy', 'emirates-id': 'Emirates ID' }
+const SPOKEN: Record<DocumentKind, string> = { passport: 'passport', 'visa-copy': 'visa copy', 'emirates-id': 'Emirates ID' }
+
+/** One chip that sends the document the backend asked for, when the demo has a sample of it. */
+export function requestedUploadChip(ref: string, document: DocumentKind): Chip[] {
+  return uploadChips(ref)
+    .filter((c) => c.label === SAMPLE_LABEL[document])
+    .map((c) => ({ ...c, label: `Send my ${SPOKEN[document]}` }))
 }
 
 /** One chip that sends the document the application is waiting for, when the demo has it. */
