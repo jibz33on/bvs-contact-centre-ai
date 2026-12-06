@@ -37,7 +37,12 @@ from app.chat.session_store import (
     UploadOffer,
 )
 from app.chat.slots import earlier_slots, free_slots, handle_slot_reply
-from app.chat.triage import DOCUMENT_TRIAGE, reply_within, triage
+from app.chat.triage import (
+    DOCUMENT_TRIAGE,
+    URGENT_CASE_LOOKUP,
+    reply_within,
+    triage,
+)
 from app.chat.understanding import INTENT_LABELS, Understanding
 from app.knowledge.faq import match_faqs
 
@@ -189,7 +194,13 @@ def _open_enquiry(
 ) -> PolicyResult:
     turn = Turn(Understood(intent="details", label=enquiry.ENQUIRY_LABEL), step.memory)
     return _escalate(
-        message, turn, "case-lookup", None, contact=step.email, why=step.why
+        message,
+        turn,
+        "case-lookup",
+        None,
+        contact=step.email,
+        why=step.why,
+        urgent=step.urgent,
     )
 
 
@@ -681,6 +692,7 @@ def _escalate(
     application: Application | None,
     contact: str | None = None,
     why: str | None = None,
+    urgent: bool = False,
 ) -> PolicyResult:
     existing = turn.memory.escalation
     is_anonymous_urgent = reason == "urgent-travel" and application is None
@@ -696,6 +708,8 @@ def _escalate(
             },
         )
     result = triage(reason, message, application)
+    if reason == "case-lookup" and urgent:
+        result = URGENT_CASE_LOOKUP
     escalation = Escalation(reason, result.team, result.priority)
     facts = {
         "reason": reason,

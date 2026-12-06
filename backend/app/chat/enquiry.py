@@ -316,6 +316,7 @@ class OpenEnquiry:
     memory: SessionMemory
     email: str | None
     why: str
+    urgent: bool = False
 
 
 def _first_name(name: str | None) -> str | None:
@@ -433,10 +434,13 @@ def _is_other_request(message: str, understanding: Understanding) -> bool:
 def _open(memory: SessionMemory, state: EnquiryState, email: str | None) -> OpenEnquiry:
     told = summary(state).replace("you'd like", "they'd like")
     told = re.sub(r"\byou applied\b", "they applied", told)
+    urgent = state.need == NEED_FROM_PENDING["urgent-travel"]
+    soon = " Travelling soon." if urgent else ""
     return OpenEnquiry(
         replace(memory, enquiry=None),
         email,
-        f"No reference. {told[0].upper()}{told[1:]}.",
+        f"No reference. {told[0].upper()}{told[1:]}.{soon}",
+        urgent,
     )
 
 

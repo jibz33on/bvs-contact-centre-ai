@@ -125,6 +125,17 @@ GENERAL_TRIAGE = MappingProxyType(
 
 
 # A passport that read fine but needs a person: the problem decides team and priority.
+# A lookup for someone travelling soon: still the Front desk (they find the file), but High.
+URGENT_CASE_LOOKUP = TriageResult(
+    "Application lookup",
+    "High",
+    "Front desk",
+    "No usable reference and travelling soon → Front desk lookup, High",
+    "Customer can't give a matching reference and is travelling soon; find the file "
+    "from the chat details.",
+    "Find the application today, then reply",
+)
+
 DOCUMENT_TRIAGE = MappingProxyType(
     {
         "name_mismatch": TriageResult(
