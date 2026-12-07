@@ -45,6 +45,7 @@ FIXED_OUTCOMES = frozenset(
         "confirm_slot_change",
         "enquiry_questions",
         "enquiry_email",
+        "person_details",
         "ask_for_surname",
         "ask_for_other",
         # Document replies sit beside upload buttons and must be exact: live Nova

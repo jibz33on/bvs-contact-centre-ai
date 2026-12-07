@@ -224,7 +224,6 @@ def test_complaint_resumes_after_verification() -> None:
 @pytest.mark.parametrize(
     ("messages", "reason", "priority", "team"),
     [
-        (("I want to talk to a person",), "human", "Medium", "Front desk"),
         (
             ("purple elephant", "banana keyboard", "orange table", "green window"),
             "not-understood",
@@ -314,14 +313,15 @@ def test_faq_intent_without_match_falls_back_to_menu() -> None:
     assert "don't have an answer" in turn.reply
 
 
-def test_reference_only_urgent_travel_takes_precedence_over_a_lower_handoff() -> None:
+def test_urgent_travel_while_asked_for_contact_details_is_never_lost() -> None:
     human, urgent, repeated = conversation(
         "I want to talk to a person",
         "I fly on Saturday, BVS-10311",
         "I fly on Saturday, BVS-10311",
     )
 
-    assert human.memory.escalation and human.memory.escalation.priority == "Medium"
+    assert human.outcome == "person_details" and not human.actions
+    assert urgent.memory.person_intake is None
     assert urgent.actions[0].type == "escalate"
     assert urgent.actions[0].reason == "urgent-travel"
     assert urgent.actions[0].priority == "High"
@@ -528,20 +528,24 @@ def test_a_ticket_for_a_known_customer_says_how_they_will_be_contacted() -> None
     assert not complaint.memory.awaiting_contact_email
 
 
+# Four unclear messages hand over without details: the chat then asks for an email.
+UNCLEAR = ("no idea", "not sure", "I don't know", "it is hard to say")
+
+
 def test_a_ticket_without_an_email_asks_for_one() -> None:
-    (handoff,) = conversation("I want to talk to a person")
+    *_, handoff = conversation(*UNCLEAR)
 
     assert handoff.footer == (
-        "A person will contact you within 4 hours. What's the best email to reach you on?"
+        "A person will contact you within 8 hours. What's the best email to reach you on?"
     )
     assert handoff.memory.awaiting_contact_email
 
 
 def test_an_email_after_the_question_goes_on_the_ticket() -> None:
-    _, thanks = conversation("I want to talk to a person", "it's sam.lee@example.com")
+    *_, thanks = conversation(*UNCLEAR, "it's sam.lee@example.com")
 
     assert thanks.reply == (
-        "Thanks. A person will contact you within 4 hours at s•••@example.com."
+        "Thanks. A person will contact you within 8 hours at s•••@example.com."
     )
     assert [(a.type, getattr(a, "email", None)) for a in thanks.actions] == [
         ("contactEmail", "sam.lee@example.com")
@@ -550,23 +554,21 @@ def test_an_email_after_the_question_goes_on_the_ticket() -> None:
 
 
 def test_no_email_is_fine_and_the_ticket_number_is_the_way_back() -> None:
-    _, declined = conversation("I want to talk to a person", "no thanks")
+    *_, declined = conversation(*UNCLEAR, "no thanks")
 
     assert declined.reply == templates.NO_CONTACT_EMAIL
     assert not declined.actions and not declined.memory.awaiting_contact_email
 
 
 def test_another_question_instead_of_an_email_is_simply_answered() -> None:
-    _, answered = conversation(
-        "I want to talk to a person", "How much does a visit visa cost?"
-    )
+    *_, answered = conversation(*UNCLEAR, "How much does a visit visa cost?")
 
     assert answered.outcome == "faq_answer"
     assert not answered.memory.awaiting_contact_email
 
 
 def test_the_reply_time_is_said_once_in_the_contact_line_not_by_the_ai() -> None:
-    (handoff,) = conversation("I want to talk to a person")
+    *_, handoff = conversation(*UNCLEAR)
 
     assert "reply_within" not in handoff.facts
-    assert "within 4 hours" in handoff.footer and "within" not in handoff.reply
+    assert "within 8 hours" in handoff.footer and "within" not in handoff.reply

@@ -129,7 +129,7 @@ def test_asking_for_a_person_is_a_request():
     log = InMemoryRequestLog()
     service, session = chat_with(log)
     reply = send(service, session, "I want to talk to a real person")
-    assert any(action.type == "escalate" for action in reply.actions)
+    assert "email" in reply.reply
     assert [r.topic for r in log.requests] == [PERSON]
 
 

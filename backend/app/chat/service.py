@@ -366,9 +366,12 @@ class ChatService:
         model_message = (
             forgive_reference(model_message, session.memory) if model_message else None
         )
+        # An answer to "what's your name and email?" never goes to Nova.
+        intake = memory.person_intake
+        is_contact_answer = intake is not None and intake.asking == "contact"
         reading = (
             understand(model_message or message, session.turns, self._nova)
-            if self._nova is not None
+            if self._nova is not None and not is_contact_answer
             else understand_with_rules(message)
         )
         result = replace(

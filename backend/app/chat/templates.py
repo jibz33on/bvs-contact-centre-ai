@@ -2,7 +2,7 @@
 
 from app.cases.applications import Application
 from app.chat.document_request import DOCUMENT_LABELS, DocumentKind, blocker_document
-from app.chat.schemas import Chip, EscalationReason, Priority
+from app.chat.schemas import Chip, EscalationReason, Priority, Team
 from app.chat.session_store import Escalation
 from app.chat.third_party import Voice
 from app.chat.triage import TriageResult, reply_within
@@ -176,6 +176,11 @@ def malformed_reference(name: str | None, digits: int) -> str:
         "five numbers, like BVS-12345. Could you check your confirmation email? "
         "If you can't find it, just tell me and we'll find it another way."
     )
+
+
+def team_name(team: Team) -> str:
+    """How a team reads in a sentence: "our Finance team", "our Visa team"."""
+    return "Finance team" if team == "Finance" else team
 
 
 def _first_name(name: str | None) -> str:
@@ -367,7 +372,8 @@ NOT_UNDERSTOOD_OPTIONS = (
 
 def already_escalated(escalation: Escalation) -> str:
     return (
-        f"Your case is already with our {escalation.team}. I've added your message, "
+        f"Your case is already with our {team_name(escalation.team)}. I've added "
+        "your message, "
         f"and a person will reply {reply_within(escalation.priority)}."
     )
 
@@ -375,7 +381,7 @@ def already_escalated(escalation: Escalation) -> str:
 def _complaint(
     result: TriageResult, first: str, application: Application | None
 ) -> str:
-    handed_to = f"our {result.team}"
+    handed_to = f"our {team_name(result.team)}"
     if application and application.blocker and application.days_open:
         return (
             f"I'm sorry for the delay{first}. Your {application.service.lower()} is "
@@ -395,7 +401,7 @@ def escalation(
 ) -> str:
     first_name = _first_name(name)
     first = f", {first_name}" if first_name else ""
-    handed_to = f"our {result.team}"
+    handed_to = f"our {team_name(result.team)}"
     when = reply_within(result.priority)
     match reason:
         case "complaint":
@@ -467,6 +473,50 @@ def contact_line(priority: Priority, email: str | None) -> str:
     if email:
         return f"A person will contact you {when} at {mask_email(email)}."
     return f"A person will contact you {when}. {ASK_CONTACT_EMAIL}"
+
+
+# --- "I want a person": details first, so staff get a useful ticket ---
+ASK_PERSON_REASON = (
+    "So our team can help you in the best possible way, could you tell me briefly "
+    "what it's about?"
+)
+PERSON_EMAIL_NEEDED = (
+    "I need an email so our team can get back to you. What's the best one to use?"
+)
+
+
+def person_ask_contact(first_name: str | None) -> str:
+    if first_name:
+        return (
+            f"Of course, {first_name}. So our team can get back to you, what's the "
+            "best email to reach you?"
+        )
+    return (
+        "Of course, I can arrange that. So the right person can get back to you, "
+        "what's your name and the best email to reach you?"
+    )
+
+
+def person_email_again(first_name: str | None) -> str:
+    return (
+        f"Thanks, {first_name}. {PERSON_EMAIL_NEEDED}"
+        if first_name
+        else PERSON_EMAIL_NEEDED
+    )
+
+
+def person_ask_reason(first_name: str | None, opening: str) -> str:
+    who = f", {first_name}" if first_name else ""
+    return f"{opening}{who}. {ASK_PERSON_REASON}"
+
+
+def person_no_contact(team: Team, priority: Priority) -> str:
+    return (
+        f"No problem. I've passed this to our {team_name(team)} with what you've "
+        "told me. As we "
+        f"don't have an email for you, they'll reply here in this chat "
+        f"{reply_within(priority)}, so please keep this window open."
+    )
 
 
 def contact_thanks(priority: Priority, email: str) -> str:

@@ -53,6 +53,14 @@ def chat(tickets, sender=None, *, known_email=True):
     return send
 
 
+def open_ticket(send):
+    """A person ticket with no details given: email skipped twice, reason skipped."""
+    send("talk to a person")
+    send("no")
+    send("no")
+    return send("no")
+
+
 def test_ticket_saved_before_email_with_backend_number_and_opening_event():
     tickets, sender = InMemoryTicketRepository(), Sender()
     send = chat(tickets, sender)
@@ -82,7 +90,7 @@ def test_ticket_saved_before_email_with_backend_number_and_opening_event():
 def test_contact_email_updates_existing_ticket_before_sending():
     tickets, sender = InMemoryTicketRepository(), Sender()
     send = chat(tickets, sender)
-    response = send("talk to a person")
+    response = open_ticket(send)
     number = response.actions[0].ticket_number
     assert not sender.messages
     send("test@example.test")
@@ -111,7 +119,7 @@ def test_database_failure_does_not_send_email_or_invent_number(caplog):
 def test_ticket_api_masks_emails_in_all_fields_and_saves_staff_actions():
     tickets = InMemoryTicketRepository()
     send = chat(tickets)
-    response = send("talk to a person")
+    response = open_ticket(send)
     number = response.actions[0].ticket_number
     send("test@example.test")
     app.dependency_overrides[get_tickets] = lambda: tickets
@@ -149,7 +157,7 @@ def test_ticket_api_masks_emails_in_all_fields_and_saves_staff_actions():
 def test_acknowledgement_history_records_actual_outcome(sent, expected):
     tickets = InMemoryTicketRepository()
     send = chat(tickets)
-    number = send("talk to a person").actions[0].ticket_number
+    number = open_ticket(send).actions[0].ticket_number
     assert tickets.claim_ack(number)
     tickets.record_ack(number, sent, "test@example.test")
     tickets.record_ack(number, sent, "test@example.test")
@@ -184,7 +192,7 @@ def test_slow_ticket_save_is_bounded_and_never_sends_email():
     repository = BoundedTicketRepository(Slow(), timeout=0.03)
     send = chat(repository, sender)
     started = time.monotonic()
-    response = send("talk to a person")
+    response = open_ticket(send)
     elapsed = time.monotonic() - started
     release.set()
     assert finished.wait(1)
@@ -199,7 +207,7 @@ def test_ticket_api_masks_quoted_email_in_staff_reply_conversation_and_history()
     address = '"synthetic quoted local"@example.test'
     assert address not in masked(f"Please contact {address}")
     tickets = InMemoryTicketRepository()
-    number = chat(tickets)("talk to a person").actions[0].ticket_number
+    number = open_ticket(chat(tickets)).actions[0].ticket_number
     app.dependency_overrides[get_tickets] = lambda: tickets
     try:
         with TestClient(app) as client:
@@ -219,7 +227,7 @@ def test_ticket_api_masks_quoted_email_in_staff_reply_conversation_and_history()
 def test_list_keeps_newest_200_and_detail_keeps_older_ticket():
     tickets = InMemoryTicketRepository()
     for _ in range(205):
-        chat(tickets)("talk to a person")
+        open_ticket(chat(tickets))
     listed = tickets.list()
     assert len(listed) == 200
     assert [int(t.number) for t in listed] == list(range(1246, 1046, -1))

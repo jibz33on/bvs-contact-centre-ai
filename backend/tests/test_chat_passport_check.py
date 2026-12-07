@@ -193,7 +193,11 @@ def test_other_documents_are_not_checked() -> None:
 def test_a_rerouted_ticket_moves_to_the_case_the_passport_is_for() -> None:
     other = page(replace(GOOD, full_name="AISHA KHAN"), NO_MRZ)
     chat = CheckingChat((other,))
-    chat.say("Omar Haddad, BVS-10102", "I want to talk to a real person")
+    chat.say(
+        "Omar Haddad, BVS-10102",
+        "I want to talk to a real person",
+        "I have a question about my application",
+    )
     chat.say(MARIA, "Can I send my passport?")
 
     chat.upload(PHOTOS)

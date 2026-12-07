@@ -170,7 +170,11 @@ def test_paying_to_speed_up_an_approved_visa_is_answered():
 
 def test_an_email_typed_after_a_ticket_is_added_to_it():
     chat = demo_chat()
-    chat.say("Omar Haddad BVS-10102", "I want to talk to a real person")
+    chat.say(
+        "Omar Haddad BVS-10102",
+        "I want to talk to a real person",
+        "It's about my appointment",
+    )
     reply = chat.send("demo+omar@example.com")
     assert "didn't quite get that" not in reply.reply
     assert any(action.type == "contactEmail" for action in reply.actions)

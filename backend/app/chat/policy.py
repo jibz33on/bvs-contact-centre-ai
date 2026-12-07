@@ -10,6 +10,7 @@ from app.chat import (
     edge_cases,
     enquiry,
     lookup,
+    person_request,
     templates,
     third_party,
 )
@@ -40,8 +41,10 @@ from app.chat.slots import earlier_slots, free_slots, handle_slot_reply
 from app.chat.triage import (
     DOCUMENT_TRIAGE,
     URGENT_CASE_LOOKUP,
+    TriageResult,
     reply_within,
     triage,
+    triage_person_request,
 )
 from app.chat.understanding import (
     INTENT_LABELS,
@@ -69,6 +72,13 @@ def decide(
     repository: ApplicationRepository,
 ) -> PolicyResult:
     understanding = _person_first(message, understanding, memory)
+    if memory.person_intake is not None:
+        step = person_request.continue_intake(message, understanding, memory)
+        if isinstance(step, PolicyResult):
+            return step
+        if isinstance(step, person_request.Ready):
+            return _person_ticket(step, repository)
+        memory = step
     asking_for = third_party.note_asking_for(message, memory)
     is_new_third_party = asking_for.asking_for != memory.asking_for
     if (
@@ -444,6 +454,8 @@ def _handle(
         case "complaint" if _is_approved(application):
             assert application is not None
             return _delay_on_approved(turn, application)
+        case "human" if _asks_details_first(turn.memory):
+            return _start_person_request(message, turn, application)
         case "human" | "unsupported-language" | "urgent-travel" | "complaint":
             return _escalate(message, turn, intent, application)
         case "upload":
@@ -699,6 +711,67 @@ def _delay_on_approved(turn: Turn, application: Application) -> PolicyResult:
     )
 
 
+def _asks_details_first(memory: SessionMemory) -> bool:
+    """Only a fresh person request: an open ticket answers "already with the team",
+    and the no-reference enquiry has already collected what it's about."""
+    return (
+        memory.escalation is None
+        and memory.no_reference is None
+        and memory.enquiry is None
+    )
+
+
+def _start_person_request(
+    message: str, turn: Turn, application: Application | None
+) -> PolicyResult:
+    understanding = Understanding(
+        "human", None, None, None, turn.understood.urgent, turn.understood.frustrated
+    )
+    step = person_request.start(message, understanding, turn.memory, application)
+    if isinstance(step, PolicyResult):
+        return step
+    return _open_person_ticket(step, application)
+
+
+def _person_ticket(
+    ready: person_request.Ready, repository: ApplicationRepository
+) -> PolicyResult:
+    ref = ready.memory.ref
+    return _open_person_ticket(ready, repository.find(ref) if ref else None)
+
+
+def _open_person_ticket(
+    ready: person_request.Ready, application: Application | None
+) -> PolicyResult:
+    """One ticket with what the customer told us; the reason picks team and priority."""
+    intake = ready.intake
+    memory = replace(ready.memory, person_intake=None)
+    result = triage_person_request(
+        intake.reason,
+        urgent=intake.urgent,
+        complaint=intake.complaint,
+        has_contact=intake.email is not None,
+        application=application,
+    )
+    turn = Turn(Understood(intent="human", label=person_request.LABEL), memory)
+    opened = _escalate(
+        intake.reason or "",
+        turn,
+        "human",
+        application,
+        contact=intake.email,
+        triaged=result,
+    )
+    if intake.email is not None:
+        return opened
+    return replace(
+        opened,
+        reply=templates.person_no_contact(result.team, result.priority),
+        footer="",
+        memory=replace(opened.memory, awaiting_contact_email=False),
+    )
+
+
 # Anonymous urgent travel can upgrade an earlier lower-priority handoff.
 def _escalate(
     message: str,
@@ -708,6 +781,7 @@ def _escalate(
     contact: str | None = None,
     why: str | None = None,
     urgent: bool = False,
+    triaged: TriageResult | None = None,
 ) -> PolicyResult:
     existing = turn.memory.escalation
     is_anonymous_urgent = reason == "urgent-travel" and application is None
@@ -722,7 +796,7 @@ def _escalate(
                 "reply_within": reply_within(existing.priority),
             },
         )
-    result = triage(reason, message, application)
+    result = triaged or triage(reason, message, application)
     if reason == "case-lookup" and urgent:
         result = URGENT_CASE_LOOKUP
     escalation = Escalation(reason, result.team, result.priority)
@@ -763,7 +837,7 @@ def _escalate(
     if says_how_to_contact:
         # The contact line states the reply time; the AI must not say it a second time.
         del facts["reply_within"]
-    email = application.email if application else None
+    email = (application.email if application else None) or contact
     footer = (
         templates.contact_line(result.priority, email) if says_how_to_contact else ""
     )

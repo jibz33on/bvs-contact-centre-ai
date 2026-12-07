@@ -71,16 +71,17 @@ def test_known_customer_gets_one_acknowledgement_even_on_retries():
     assert message.reply_time == "2 hours"
 
 
-def test_contact_email_after_ticket_triggers_acknowledgement():
+def test_email_given_before_a_person_ticket_is_acknowledged_once():
     sender = FakeSender()
     send = conversation(sender, known_email=False)
     send("My name is Neha Dutt")
-    ticket = send("talk to a person")
+    send("talk to a person")
+    asked = send("customer@example.test")
+    assert not asked.actions and not sender.messages
+    ticket = send("I need help with my attestation")
     assert any(action.type == "escalate" for action in ticket.actions)
-    assert not sender.messages
-    response = send("customer@example.test")
-    assert any(action.type == "contactEmail" for action in response.actions)
     assert len(sender.messages) == 1
+    assert sender.messages[0].email == "customer@example.test"
     send("customer@example.test")
     assert len(sender.messages) == 1
 

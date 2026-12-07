@@ -1,7 +1,7 @@
 """Apply the demo's triage rules and response times to staff handoffs."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 
 from app.cases.applications import Application
@@ -198,3 +198,60 @@ def triage(
             "Call the customer with an update",
         )
     return GENERAL_TRIAGE[reason]
+
+
+# "I want a person": the customer's own words about what it's about pick the team.
+VISA_WORDS = re.compile(r"\bvisa\b|appointment|passport", re.IGNORECASE)
+PERSON_PAYMENT = TriageResult(
+    "Payments",
+    "Medium",
+    "Finance",
+    "Person request about a payment → Finance, Medium",
+    "Customer asked for a person about a payment.",
+    "Reply to the customer",
+)
+NO_CONTACT_ACTION = "Reply in the chat: no email given, the customer is waiting there"
+
+
+def triage_person_request(
+    reason: str | None,
+    *,
+    urgent: bool,
+    complaint: bool,
+    has_contact: bool,
+    application: Application | None,
+) -> TriageResult:
+    """Route a person request with the existing rules, read on what it's about.
+
+    Urgent travel and complaints keep their own triage; a payment goes to Finance;
+    a known case goes to its service team. Without an email the ticket is High, so
+    someone answers in the chat while the customer may still be there."""
+    text = reason or ""
+    general = GENERAL_TRIAGE["human"]
+    if urgent:
+        result = triage("urgent-travel", text, application)
+    elif complaint:
+        result = _complaint(text, application)
+    elif PAYMENT_WORDS.search(text):
+        result = PERSON_PAYMENT
+    elif application is not None:
+        team = _team_for_service(application.service)
+        result = replace(general, team=team, rule=f"Person request → {team}, Medium")
+    elif VISA_WORDS.search(text):
+        result = replace(
+            general, team="Visa team", rule="Person request about a visa → Visa team"
+        )
+    else:
+        result = general
+    if reason:
+        result = replace(result, why=f'Customer asked for a person: "{reason}"')
+    else:
+        result = replace(result, why=general.why)
+    if not has_contact:
+        result = replace(
+            result,
+            priority="High",
+            rule=f"{result.rule}; no contact details → High",
+            next_action=NO_CONTACT_ACTION,
+        )
+    return result

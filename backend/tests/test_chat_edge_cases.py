@@ -260,8 +260,7 @@ def test_declining_new_enquiry_creates_no_ticket(client: TestClient) -> None:
 
     assert declined.reply == "No problem. Just ask if you have any other questions."
     assert declined.memory.name is declined.memory.ref is None and not declined.actions
-    (action,) = explicit.actions
-    assert isinstance(action, EscalateAction) and action.reason == "human"
+    assert not explicit.actions and "email" in explicit.reply
 
 
 def test_off_topic_replies_show_starter_chips_without_escalating(

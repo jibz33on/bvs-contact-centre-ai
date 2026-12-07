@@ -58,6 +58,22 @@ class ApplicationLookup:
     misses: int = 0
 
 
+PersonAsking = Literal["contact", "reason"]
+
+
+@dataclass(frozen=True)
+class PersonIntake:
+    """A customer asked for a person: what we have so far, before the ticket opens."""
+
+    asking: PersonAsking = "contact"
+    email: str | None = field(default=None, repr=False)
+    # The customer's own words about what it's about, used for routing and for staff.
+    reason: str | None = field(default=None, repr=False)
+    urgent: bool = False
+    complaint: bool = False
+    email_asks: int = 1
+
+
 @dataclass(frozen=True)
 class FrontPage:
     """The upload a back page belongs to, so both are read together."""
@@ -102,6 +118,8 @@ class SessionMemory:
     slot_change: str | None = None
     # A ticket was just opened and the chat asked for an email to reach the customer.
     awaiting_contact_email: bool = False
+    # Collecting name, email and reason after "I want a person", before the ticket.
+    person_intake: PersonIntake | None = None
     # Asking about someone else's application ("for my sister"), and the speaker's name.
     asking_for: str | None = None
     speaker: str | None = None

@@ -59,6 +59,7 @@ _BY_OUTCOME = {
     "enquiry_email": NEW_APPLICATION,
     "escalated": PERSON,
     "already_escalated": PERSON,
+    "person_details": PERSON,
 }
 # Never a request on their own, whatever the intent says.
 _NOT_A_REQUEST = frozenset(

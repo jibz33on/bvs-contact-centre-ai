@@ -53,6 +53,7 @@ Outcome = Literal[
     "new_enquiry",
     "new_enquiry_declined",
     "contact_email",
+    "person_details",
 ]
 
 

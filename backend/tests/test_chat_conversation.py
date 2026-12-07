@@ -755,8 +755,14 @@ def test_asking_for_a_person_hands_over_whatever_the_bot_was_waiting_for(
         InMemoryApplicationRepository(),
     )
 
-    (action,) = result.actions
-    assert isinstance(action, EscalateAction) and action.team == "Front desk"
+    # Whatever the bot was waiting for is dropped: the hand-over starts at once, either
+    # as a ticket (an enquiry already said what it's about) or by asking for contact details.
+    if result.actions:
+        (action,) = result.actions
+        assert isinstance(action, EscalateAction) and action.team == "Front desk"
+    else:
+        assert result.outcome == "person_details" and "email" in result.reply
+        assert result.memory.pending is None and result.memory.person_intake
     assert result.memory.ref is None
 
 
