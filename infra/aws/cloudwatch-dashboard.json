@@ -374,6 +374,407 @@
                     }
                 }
             }
+        },
+        {
+            "type": "metric",
+            "x": 0,
+            "y": 24,
+            "width": 6,
+            "height": 6,
+            "properties": {
+                "title": "Nova calls and p95 latency (ms)",
+                "region": "us-east-1",
+                "view": "timeSeries",
+                "stacked": false,
+                "period": 300,
+                "stat": "Sum",
+                "metrics": [
+                    [
+                        "BVSDemo",
+                        "AiCalls",
+                        "Feature",
+                        "chat-understanding",
+                        {
+                            "label": "Chat understanding calls"
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiLatency",
+                        "Feature",
+                        "chat-understanding",
+                        {
+                            "stat": "p95",
+                            "yAxis": "right",
+                            "label": "Chat understanding p95 (ms)"
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiCalls",
+                        "Feature",
+                        "chat-reply",
+                        {
+                            "label": "Chat reply calls"
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiLatency",
+                        "Feature",
+                        "chat-reply",
+                        {
+                            "stat": "p95",
+                            "yAxis": "right",
+                            "label": "Chat reply p95 (ms)"
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiCalls",
+                        "Feature",
+                        "passport-reading",
+                        {
+                            "label": "Passport reading calls"
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiLatency",
+                        "Feature",
+                        "passport-reading",
+                        {
+                            "stat": "p95",
+                            "yAxis": "right",
+                            "label": "Passport reading p95 (ms)"
+                        }
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "metric",
+            "x": 6,
+            "y": 24,
+            "width": 6,
+            "height": 6,
+            "properties": {
+                "title": "Nova failures and chat fallbacks",
+                "region": "us-east-1",
+                "view": "timeSeries",
+                "stacked": false,
+                "period": 300,
+                "stat": "Sum",
+                "metrics": [
+                    [
+                        "BVSDemo",
+                        "AiFailures",
+                        "Feature",
+                        "chat-understanding",
+                        "Reason",
+                        "timeout",
+                        {
+                            "id": "understanding_timeout",
+                            "visible": false
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiFailures",
+                        "Feature",
+                        "chat-understanding",
+                        "Reason",
+                        "throttled",
+                        {
+                            "id": "understanding_throttled",
+                            "visible": false
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiFailures",
+                        "Feature",
+                        "chat-understanding",
+                        "Reason",
+                        "bad_answer",
+                        {
+                            "id": "understanding_bad_answer",
+                            "visible": false
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiFailures",
+                        "Feature",
+                        "chat-understanding",
+                        "Reason",
+                        "error",
+                        {
+                            "id": "understanding_error",
+                            "visible": false
+                        }
+                    ],
+                    [
+                        {
+                            "id": "understandingtotal",
+                            "expression": "SUM(METRICS(\"understanding_\"))",
+                            "label": "Chat understanding failures"
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiFallbacks",
+                        "Feature",
+                        "chat-understanding",
+                        {
+                            "label": "Chat understanding fallbacks"
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiFailures",
+                        "Feature",
+                        "chat-reply",
+                        "Reason",
+                        "timeout",
+                        {
+                            "id": "reply_timeout",
+                            "visible": false
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiFailures",
+                        "Feature",
+                        "chat-reply",
+                        "Reason",
+                        "throttled",
+                        {
+                            "id": "reply_throttled",
+                            "visible": false
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiFailures",
+                        "Feature",
+                        "chat-reply",
+                        "Reason",
+                        "bad_answer",
+                        {
+                            "id": "reply_bad_answer",
+                            "visible": false
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiFailures",
+                        "Feature",
+                        "chat-reply",
+                        "Reason",
+                        "error",
+                        {
+                            "id": "reply_error",
+                            "visible": false
+                        }
+                    ],
+                    [
+                        {
+                            "id": "replytotal",
+                            "expression": "SUM(METRICS(\"reply_\"))",
+                            "label": "Chat reply failures"
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiFallbacks",
+                        "Feature",
+                        "chat-reply",
+                        {
+                            "label": "Chat reply fallbacks"
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiFailures",
+                        "Feature",
+                        "passport-reading",
+                        "Reason",
+                        "timeout",
+                        {
+                            "id": "passport_timeout",
+                            "visible": false
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiFailures",
+                        "Feature",
+                        "passport-reading",
+                        "Reason",
+                        "throttled",
+                        {
+                            "id": "passport_throttled",
+                            "visible": false
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiFailures",
+                        "Feature",
+                        "passport-reading",
+                        "Reason",
+                        "bad_answer",
+                        {
+                            "id": "passport_bad_answer",
+                            "visible": false
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "AiFailures",
+                        "Feature",
+                        "passport-reading",
+                        "Reason",
+                        "error",
+                        {
+                            "id": "passport_error",
+                            "visible": false
+                        }
+                    ],
+                    [
+                        {
+                            "id": "passporttotal",
+                            "expression": "SUM(METRICS(\"passport_\"))",
+                            "label": "Passport reading failures"
+                        }
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "metric",
+            "x": 12,
+            "y": 24,
+            "width": 6,
+            "height": 6,
+            "properties": {
+                "title": "Passport check outcomes",
+                "region": "us-east-1",
+                "view": "timeSeries",
+                "stacked": false,
+                "period": 300,
+                "stat": "Sum",
+                "metrics": [
+                    [
+                        "BVSDemo",
+                        "PassportChecks",
+                        "Outcome",
+                        "good",
+                        {
+                            "label": "Good"
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "PassportChecks",
+                        "Outcome",
+                        "problem",
+                        {
+                            "label": "Problem"
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "PassportChecks",
+                        "Outcome",
+                        "expiring",
+                        {
+                            "label": "Expiring"
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "PassportChecks",
+                        "Outcome",
+                        "needs_back_page",
+                        {
+                            "label": "Needs Back Page"
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "PassportChecks",
+                        "Outcome",
+                        "unreadable",
+                        {
+                            "label": "Unreadable"
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "PassportChecks",
+                        "Outcome",
+                        "wrong_document",
+                        {
+                            "label": "Wrong Document"
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "PassportChecks",
+                        "Outcome",
+                        "not_checked",
+                        {
+                            "label": "Not Checked"
+                        }
+                    ]
+                ]
+            }
+        },
+        {
+            "type": "metric",
+            "x": 18,
+            "y": 24,
+            "width": 6,
+            "height": 6,
+            "properties": {
+                "title": "Document upload outcomes",
+                "region": "us-east-1",
+                "view": "timeSeries",
+                "stacked": false,
+                "period": 300,
+                "stat": "Sum",
+                "metrics": [
+                    [
+                        "BVSDemo",
+                        "DocumentUploads",
+                        "Outcome",
+                        "received",
+                        {
+                            "label": "Received"
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "DocumentUploads",
+                        "Outcome",
+                        "rejected",
+                        {
+                            "label": "Rejected"
+                        }
+                    ],
+                    [
+                        "BVSDemo",
+                        "DocumentUploads",
+                        "Outcome",
+                        "not_saved",
+                        {
+                            "label": "Not Saved"
+                        }
+                    ]
+                ]
+            }
         }
     ]
 }

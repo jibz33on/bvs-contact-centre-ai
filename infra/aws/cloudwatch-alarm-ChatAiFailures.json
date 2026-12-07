@@ -1,0 +1,194 @@
+{
+    "AlarmName": "ChatAiFailures",
+    "AlarmDescription": "At least three Nova failures across both chat features in five minutes.",
+    "ActionsEnabled": false,
+    "Metrics": [
+        {
+            "Id": "understanding_timeout",
+            "MetricStat": {
+                "Metric": {
+                    "Namespace": "BVSDemo",
+                    "MetricName": "AiFailures",
+                    "Dimensions": [
+                        {
+                            "Name": "Feature",
+                            "Value": "chat-understanding"
+                        },
+                        {
+                            "Name": "Reason",
+                            "Value": "timeout"
+                        }
+                    ]
+                },
+                "Period": 300,
+                "Stat": "Sum"
+            },
+            "ReturnData": false
+        },
+        {
+            "Id": "understanding_throttled",
+            "MetricStat": {
+                "Metric": {
+                    "Namespace": "BVSDemo",
+                    "MetricName": "AiFailures",
+                    "Dimensions": [
+                        {
+                            "Name": "Feature",
+                            "Value": "chat-understanding"
+                        },
+                        {
+                            "Name": "Reason",
+                            "Value": "throttled"
+                        }
+                    ]
+                },
+                "Period": 300,
+                "Stat": "Sum"
+            },
+            "ReturnData": false
+        },
+        {
+            "Id": "understanding_bad_answer",
+            "MetricStat": {
+                "Metric": {
+                    "Namespace": "BVSDemo",
+                    "MetricName": "AiFailures",
+                    "Dimensions": [
+                        {
+                            "Name": "Feature",
+                            "Value": "chat-understanding"
+                        },
+                        {
+                            "Name": "Reason",
+                            "Value": "bad_answer"
+                        }
+                    ]
+                },
+                "Period": 300,
+                "Stat": "Sum"
+            },
+            "ReturnData": false
+        },
+        {
+            "Id": "understanding_error",
+            "MetricStat": {
+                "Metric": {
+                    "Namespace": "BVSDemo",
+                    "MetricName": "AiFailures",
+                    "Dimensions": [
+                        {
+                            "Name": "Feature",
+                            "Value": "chat-understanding"
+                        },
+                        {
+                            "Name": "Reason",
+                            "Value": "error"
+                        }
+                    ]
+                },
+                "Period": 300,
+                "Stat": "Sum"
+            },
+            "ReturnData": false
+        },
+        {
+            "Id": "reply_timeout",
+            "MetricStat": {
+                "Metric": {
+                    "Namespace": "BVSDemo",
+                    "MetricName": "AiFailures",
+                    "Dimensions": [
+                        {
+                            "Name": "Feature",
+                            "Value": "chat-reply"
+                        },
+                        {
+                            "Name": "Reason",
+                            "Value": "timeout"
+                        }
+                    ]
+                },
+                "Period": 300,
+                "Stat": "Sum"
+            },
+            "ReturnData": false
+        },
+        {
+            "Id": "reply_throttled",
+            "MetricStat": {
+                "Metric": {
+                    "Namespace": "BVSDemo",
+                    "MetricName": "AiFailures",
+                    "Dimensions": [
+                        {
+                            "Name": "Feature",
+                            "Value": "chat-reply"
+                        },
+                        {
+                            "Name": "Reason",
+                            "Value": "throttled"
+                        }
+                    ]
+                },
+                "Period": 300,
+                "Stat": "Sum"
+            },
+            "ReturnData": false
+        },
+        {
+            "Id": "reply_bad_answer",
+            "MetricStat": {
+                "Metric": {
+                    "Namespace": "BVSDemo",
+                    "MetricName": "AiFailures",
+                    "Dimensions": [
+                        {
+                            "Name": "Feature",
+                            "Value": "chat-reply"
+                        },
+                        {
+                            "Name": "Reason",
+                            "Value": "bad_answer"
+                        }
+                    ]
+                },
+                "Period": 300,
+                "Stat": "Sum"
+            },
+            "ReturnData": false
+        },
+        {
+            "Id": "reply_error",
+            "MetricStat": {
+                "Metric": {
+                    "Namespace": "BVSDemo",
+                    "MetricName": "AiFailures",
+                    "Dimensions": [
+                        {
+                            "Name": "Feature",
+                            "Value": "chat-reply"
+                        },
+                        {
+                            "Name": "Reason",
+                            "Value": "error"
+                        }
+                    ]
+                },
+                "Period": 300,
+                "Stat": "Sum"
+            },
+            "ReturnData": false
+        },
+        {
+            "Id": "total",
+            "Expression": "SUM(METRICS())",
+            "Label": "Chat AI failures",
+            "ReturnData": true
+        }
+    ],
+    "EvaluationPeriods": 1,
+    "DatapointsToAlarm": 1,
+    "Threshold": 3,
+    "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+    "TreatMissingData": "notBreaching"
+}

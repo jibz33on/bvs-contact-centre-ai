@@ -10,6 +10,7 @@ from botocore.exceptions import ConnectTimeoutError, ReadTimeoutError
 from app.chat.document_request import wants_to_send
 from app.chat.edge_cases import EMAIL, NEW_ENQUIRY_LABEL, REF, is_new_enquiry
 from app.knowledge.faq import match_faq
+from app.observability.ai_metrics import ai_fallback
 
 if TYPE_CHECKING:
     from app.chat.nova_understanding import NovaUnderstander
@@ -301,4 +302,5 @@ def understand(
                 reason = "unavailable"
             # Exception messages can contain prompts or model output. Log only the code.
             logger.warning("chat understanding fallback reason=%s", reason)
+            ai_fallback("chat-understanding")
     return understand_with_rules(message)

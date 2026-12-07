@@ -2,11 +2,12 @@
 
 The app never calls the CloudWatch metrics API: it writes a specially shaped JSON log line,
 and CloudWatch turns it into a metric when the line reaches the log group. Dimensions are
-kept to model IDs only, never request IDs or customer data.
+kept to model IDs and fixed labels, never request IDs or customer data.
 """
 
 import logging
 import time
+from contextlib import suppress
 
 NAMESPACE = "BVSDemo"
 
@@ -36,3 +37,14 @@ def emit_metrics(
         **{name: value for name, (value, _) in values.items()},
     }
     metrics_logger.info("metrics", extra={"emf": emf})
+
+
+def emit_safely(
+    values: dict[str, tuple[float, str]], dimensions: dict[str, str] | None = None
+) -> None:
+    """Keep instrumentation failures out of customer traffic."""
+    try:
+        emit_metrics(values, dimensions)
+    except Exception:  # noqa: BLE001 - instrumentation must not break requests
+        with suppress(Exception):
+            metrics_logger.warning("metric emission failed")

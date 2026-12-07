@@ -22,6 +22,7 @@ from app.documents.passport_rules import NOT_CHECKED, PageReading, Verdict, deci
 from app.documents.repository import DocumentRepository, UploadStatus
 from app.documents.service import Received
 from app.documents.upload_gate import FileKind
+from app.observability.metrics import emit_safely
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,17 @@ class PassportChecker:
         can_ask_back_page: bool = False,
     ) -> Verdict:
         """`front` is (upload id, S3 keys) of the page this back page belongs to."""
+        verdict = self._check(application, received, front, can_ask_back_page)
+        emit_safely({"PassportChecks": (1, "Count")}, {"Outcome": verdict.outcome})
+        return verdict
+
+    def _check(
+        self,
+        application: Application,
+        received: Received,
+        front: tuple[str, tuple[str, ...]] | None,
+        can_ask_back_page: bool,
+    ) -> Verdict:
         try:
             earlier = [self._earlier_file(key) for key in front[1]] if front else []
             new = [ReadableFile(file.kind, file.data) for file in received.files]

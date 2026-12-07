@@ -21,6 +21,7 @@ from pydantic import BaseModel, ValidationError, field_validator
 
 from app.documents.passport_rules import DocumentType, PageReading, PrintedFields
 from app.documents.upload_gate import FileKind
+from app.observability.ai_metrics import ai_failure, observe_ai_call
 
 logger = logging.getLogger(__name__)
 
@@ -125,26 +126,31 @@ class NovaPassportReader:
         content = _content(files)
         started = time.perf_counter()
         try:
-            response = self._client.converse(
-                modelId=self._model_id,
-                system=[{"text": SYSTEM}],
-                messages=[{"role": "user", "content": content}],
-                inferenceConfig={"maxTokens": MAX_OUTPUT_TOKENS, "temperature": 0},
-            )
+            with observe_ai_call("passport-reading"):
+                response = self._client.converse(
+                    modelId=self._model_id,
+                    system=[{"text": SYSTEM}],
+                    messages=[{"role": "user", "content": content}],
+                    inferenceConfig={"maxTokens": MAX_OUTPUT_TOKENS, "temperature": 0},
+                )
+                latency_ms = round((time.perf_counter() - started) * 1000)
         except (BotoCoreError, ClientError) as exc:
             raise ReadFailed(type(exc).__name__) from exc
-        latency_ms = round((time.perf_counter() - started) * 1000)
-        usage = response.get("usage", {})
-        logger.info(
-            "passport read model=%s files=%d input_tokens=%s output_tokens=%s "
-            "latency_ms=%d",
-            self._model_id,
-            len(files),
-            usage.get("inputTokens"),
-            usage.get("outputTokens"),
-            latency_ms,
-        )
-        return _pages(response, len(files))
+        try:
+            usage = response.get("usage", {})
+            logger.info(
+                "passport read model=%s files=%d input_tokens=%s output_tokens=%s "
+                "latency_ms=%d",
+                self._model_id,
+                len(files),
+                usage.get("inputTokens"),
+                usage.get("outputTokens"),
+                latency_ms,
+            )
+            return _pages(response, len(files))
+        except (ReadFailed, AttributeError, TypeError, ValueError):
+            ai_failure("passport-reading", "bad_answer")
+            raise
 
 
 def nova_passport_reader(

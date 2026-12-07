@@ -9,7 +9,7 @@ from collections.abc import Awaitable, Callable
 from fastapi import Request, Response
 
 from app.observability.logs import request_id_var
-from app.observability.metrics import emit_metrics
+from app.observability.metrics import emit_safely
 
 logger = logging.getLogger("bvs.api")
 
@@ -75,7 +75,7 @@ async def observe_requests(
                 }
             },
         )
-        emit_metrics(
+        emit_safely(
             {
                 "ApiRequests": (1, "Count"),
                 "ApiLatency": (latency_ms, "Milliseconds"),

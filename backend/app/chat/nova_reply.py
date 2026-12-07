@@ -15,6 +15,7 @@ from app.chat.reply_style import tidy_style
 from app.chat.session_store import ChatTurn
 from app.chat.third_party import speaker_first_name
 from app.integrations.bedrock import BedrockModels
+from app.observability.ai_metrics import ai_failure, ai_fallback
 
 logger = logging.getLogger(__name__)
 
@@ -146,14 +147,18 @@ class NovaResponder:
                 system=f"{REPLY_PROMPT}\n\n{_brief(result, draft)}",
                 max_tokens=REPLY_MAX_TOKENS,
                 temperature=REPLY_TEMPERATURE,
+                feature="chat-reply",
             )
             text = tidy_style(reply.text.strip(), result.facts)
             reason = _rejection(
                 reply.stop_reason, text, footer, result, _last_reply(history)
             )
+            if reason is not None:
+                ai_failure("chat-reply", "bad_answer")
         except Exception as exc:  # noqa: BLE001 - any Nova failure falls back to the draft
             reason = type(exc).__name__
         if reason is not None:
+            ai_fallback("chat-reply")
             logger.warning(
                 "chat reply fallback reason=%s outcome=%s", reason, result.outcome
             )

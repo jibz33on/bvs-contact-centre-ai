@@ -17,7 +17,8 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 from app.config import get_settings
-from app.observability.metrics import emit_metrics
+from app.observability.ai_metrics import AiFeature, ai_failure, observe_ai_call
+from app.observability.metrics import emit_safely
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +123,8 @@ class BedrockModels:
         max_tokens: int = DEFAULT_MAX_TOKENS,
         temperature: float = DEFAULT_TEMPERATURE,
         tool_config: dict[str, Any] | None = None,
+        *,
+        feature: AiFeature | None = None,
     ) -> ModelReply:
         request: dict[str, Any] = {
             "messages": list(messages),
@@ -134,7 +137,7 @@ class BedrockModels:
 
         primary, fallback = self._model_ids
         try:
-            return self._call(primary, request)
+            return self._call(primary, request, feature)
         except (ClientError, BotoCoreError) as exc:
             if fallback is None or not _should_fall_back(exc):
                 raise
@@ -144,19 +147,27 @@ class BedrockModels:
                 type(exc).__name__,
                 fallback,
             )
-            emit_metrics({"ModelFallbacks": (1, "Count")})
+            emit_safely({"ModelFallbacks": (1, "Count")})
         try:
-            return self._call(fallback, request)
+            return self._call(fallback, request, feature)
         except (ClientError, BotoCoreError) as exc:
             raise BedrockUnavailableError(
                 "Both Bedrock models are unavailable"
             ) from exc
 
-    def _call(self, model_id: str, request: dict[str, Any]) -> ModelReply:
+    def _call(
+        self, model_id: str, request: dict[str, Any], feature: AiFeature | None
+    ) -> ModelReply:
         started = time.perf_counter()
-        response = self._client.converse(modelId=model_id, **request)
-        latency_ms = round((time.perf_counter() - started) * 1000)
-        reply = _to_reply(response, model_id, latency_ms)
+        with observe_ai_call(feature):
+            response = self._client.converse(modelId=model_id, **request)
+            latency_ms = round((time.perf_counter() - started) * 1000)
+        try:
+            reply = _to_reply(response, model_id, latency_ms)
+        except (KeyError, TypeError, AttributeError, ValueError):
+            if feature is not None:
+                ai_failure(feature, "bad_answer")
+            raise
         logger.info(
             "Bedrock call model=%s input_tokens=%d output_tokens=%d latency_ms=%d",
             model_id,
@@ -164,7 +175,7 @@ class BedrockModels:
             reply.output_tokens,
             latency_ms,
         )
-        emit_metrics(
+        emit_safely(
             {"ModelLatency": (latency_ms, "Milliseconds")},
             dimensions={"ModelId": model_id},
         )

@@ -11,6 +11,7 @@ from app.chat.prompts import UNDERSTANDING_PROMPT
 from app.chat.session_store import ChatTurn
 from app.chat.understanding import Intent, Understanding, understand_with_rules
 from app.integrations.bedrock import BedrockModels, Message
+from app.observability.ai_metrics import ai_failure
 
 TOOL_NAME = "record_understanding"
 LATEST_MESSAGE_PREFIX = "Latest customer message to label:\n"
@@ -111,8 +112,13 @@ class NovaUnderstander:
             max_tokens=300,
             temperature=0,
             tool_config=tool_config(),
+            feature="chat-understanding",
         )
-        if reply.stop_reason != "tool_use" or reply.tool_name != TOOL_NAME:
-            raise ValueError("Expected understanding tool output")
-        value = NovaUnderstanding.model_validate(reply.tool_input)
+        try:
+            if reply.stop_reason != "tool_use" or reply.tool_name != TOOL_NAME:
+                raise ValueError("Expected understanding tool output")
+            value = NovaUnderstanding.model_validate(reply.tool_input)
+        except ValueError:
+            ai_failure("chat-understanding", "bad_answer")
+            raise
         return _merge_labels(value, message)

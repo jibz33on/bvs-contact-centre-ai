@@ -1,0 +1,20 @@
+{
+    "AlarmName": "PassportCheckFailed",
+    "AlarmDescription": "At least one passport check returned not_checked in five minutes.",
+    "ActionsEnabled": false,
+    "Namespace": "BVSDemo",
+    "MetricName": "PassportChecks",
+    "Dimensions": [
+        {
+            "Name": "Outcome",
+            "Value": "not_checked"
+        }
+    ],
+    "Statistic": "Sum",
+    "Period": 300,
+    "EvaluationPeriods": 1,
+    "DatapointsToAlarm": 1,
+    "Threshold": 1,
+    "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+    "TreatMissingData": "notBreaching"
+}

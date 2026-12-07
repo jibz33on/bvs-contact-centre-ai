@@ -1,0 +1,20 @@
+{
+    "AlarmName": "UploadNotSaved",
+    "AlarmDescription": "At least one document upload returned not_saved in five minutes.",
+    "ActionsEnabled": false,
+    "Namespace": "BVSDemo",
+    "MetricName": "DocumentUploads",
+    "Dimensions": [
+        {
+            "Name": "Outcome",
+            "Value": "not_saved"
+        }
+    ],
+    "Statistic": "Sum",
+    "Period": 300,
+    "EvaluationPeriods": 1,
+    "DatapointsToAlarm": 1,
+    "Threshold": 1,
+    "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+    "TreatMissingData": "notBreaching"
+}

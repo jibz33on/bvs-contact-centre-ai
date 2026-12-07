@@ -23,6 +23,7 @@ from app.documents.upload_gate import (
     check_upload,
 )
 from app.integrations.storage import upload_file_key, upload_folder
+from app.observability.metrics import emit_safely
 
 logger = logging.getLogger(__name__)
 RECORD_ATTEMPTS = 2
@@ -72,6 +73,19 @@ class DocumentIntake:
         self._new_id = new_id
 
     def receive(
+        self, ref: str, document: DocumentKind, files: Sequence[IncomingFile]
+    ) -> UploadOutcome:
+        outcome = self._receive(ref, document, files)
+        if isinstance(outcome, Received):
+            label = "received"
+        elif isinstance(outcome, Rejected):
+            label = "rejected"
+        else:
+            label = "not_saved"
+        emit_safely({"DocumentUploads": (1, "Count")}, {"Outcome": label})
+        return outcome
+
+    def _receive(
         self, ref: str, document: DocumentKind, files: Sequence[IncomingFile]
     ) -> UploadOutcome:
         checked = check_upload(files)
@@ -146,10 +160,8 @@ class DocumentIntake:
                 return True
             except Exception as exc:  # noqa: BLE001 - files are safe in S3 either way
                 reason = type(exc).__name__
-        # Only the random upload id: the labels in S3 say whose files these are.
         logger.error(
-            "document record failed upload_id=%s attempts=%d reason=%s",
-            upload.id.hex,
+            "document record failed attempts=%d reason=%s",
             RECORD_ATTEMPTS,
             reason,
         )
