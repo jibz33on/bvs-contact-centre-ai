@@ -4,20 +4,13 @@
   gap: 16px;
 }
 
-.about > *,
-.about-pair > * {
+.about > * {
   /* Let the wide table scroll inside its box instead of stretching the page. */
   min-width: 0;
 }
 
 .about .card {
   margin-bottom: 0;
-}
-
-.about-pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
 }
 
 .flow {
@@ -66,10 +59,4 @@
   gap: 8px;
   margin: 0;
   padding-left: 18px;
-}
-
-@media (max-width: 900px) {
-  .about-pair {
-    grid-template-columns: 1fr;
-  }
 }

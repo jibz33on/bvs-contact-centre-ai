@@ -25,8 +25,7 @@ export function Shell() {
       <TopBar />
       <Outlet />
       <footer className="disclaimer">
-        Prototype for an assessment. Not an official service of any organisation. All customers, documents and
-        numbers are synthetic.
+        Demo for an assessment. All customers, documents and numbers are made up.
       </footer>
     </>
   )
