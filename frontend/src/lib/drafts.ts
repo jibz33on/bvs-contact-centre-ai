@@ -29,3 +29,11 @@ export function draftReply({ customerName, team, body }: DraftInput, tone: Tone)
       return `Dear ${firstName},\n\n${body.join(' ')}\n\nBest regards,\n${team}`
   }
 }
+
+/** Where a staff reply goes, told truthfully. Saved tickets email the last reply on resolve. */
+export function replyNote({ onChat, persistent }: { onChat: boolean; persistent: boolean }): string {
+  if (!persistent) return onChat ? 'Appears in the customer’s chat.' : 'Saved on this demo ticket only.'
+  return onChat
+    ? 'Appears in the customer’s chat, and is emailed when you mark the ticket resolved.'
+    : 'Emailed to the customer when you mark the ticket resolved (if they gave an email).'
+}

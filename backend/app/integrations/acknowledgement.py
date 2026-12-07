@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, field
 from http.client import HTTPConnection, HTTPSConnection
 from queue import Full, Queue
 from threading import Thread
-from typing import Protocol
+from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from app.config import Settings
@@ -31,7 +31,7 @@ class AcknowledgementSender(Protocol):
     def submit(self, message: Acknowledgement) -> None: ...
 
 
-class WebhookSender:
+class WebhookSender[M]:
     """One daemon worker and a bounded queue keep network I/O off the chat path.
 
     Delivery is attempted once. Ambiguous failures are never retried, because Gmail
@@ -42,9 +42,11 @@ class WebhookSender:
         self,
         url: str,
         secret: str,
-        on_result: Callable[[Acknowledgement, bool], None] | None = None,
-        before_send: Callable[[Acknowledgement], bool] | None = None,
+        on_result: Callable[[M, bool], None] | None = None,
+        before_send: Callable[[M], bool] | None = None,
+        name: str = "acknowledgement",
     ) -> None:
+        self._name = name
         self._before_send = before_send
         self._on_result = on_result
         self._url = urlsplit(url)
@@ -56,20 +58,20 @@ class WebhookSender:
             or self._url.query
             or self._url.fragment
         ):
-            raise ValueError("Invalid acknowledgement webhook URL")
+            raise ValueError(f"Invalid {name} webhook URL")
         self._secret = secret
-        self._queue: Queue[Acknowledgement] = Queue(maxsize=256)
-        self._results: Queue[tuple[Acknowledgement, bool]] = Queue(maxsize=256)
+        self._queue: Queue[M] = Queue(maxsize=256)
+        self._results: Queue[tuple[M, bool]] = Queue(maxsize=256)
         Thread(
-            target=self._run_results, name="bvs-acknowledgement-results", daemon=True
+            target=self._run_results, name=f"bvs-{name}-results", daemon=True
         ).start()
-        Thread(target=self._run, name="bvs-acknowledgement", daemon=True).start()
+        Thread(target=self._run, name=f"bvs-{name}", daemon=True).start()
 
-    def submit(self, message: Acknowledgement) -> None:
+    def submit(self, message: M) -> None:
         try:
             self._queue.put_nowait(message)
         except Full:
-            logger.warning("acknowledgement delivery failed reason=queue_full")
+            logger.warning("%s delivery failed reason=queue_full", self._name)
             self._record(message, False)
 
     def _run(self) -> None:
@@ -85,13 +87,13 @@ class WebhookSender:
                 self._send(message)
                 sent = True
             except Exception:  # noqa: BLE001 - never expose payloads or HTTP errors
-                logger.warning("acknowledgement delivery failed reason=webhook")
+                logger.warning("%s delivery failed reason=webhook", self._name)
             finally:
                 if claimed:
                     self._record(message, sent)
                 self._queue.task_done()
 
-    def _record(self, message: Acknowledgement, sent: bool) -> None:
+    def _record(self, message: M, sent: bool) -> None:
         try:
             self._results.put_nowait((message, sent))
         except Full:
@@ -104,11 +106,11 @@ class WebhookSender:
                 if self._on_result is not None:
                     self._on_result(message, sent)
             except Exception:  # noqa: BLE001 - callbacks must not expose payloads or stop worker
-                logger.warning("ticket persistence failed reason=acknowledgement")
+                logger.warning("ticket persistence failed reason=%s", self._name)
             finally:
                 self._results.task_done()
 
-    def _send(self, message: Acknowledgement) -> None:
+    def _send(self, message: Any) -> None:
         connection_type = (
             HTTPSConnection if self._url.scheme == "https" else HTTPConnection
         )
@@ -124,15 +126,42 @@ class WebhookSender:
             )
             response = connection.getresponse()
             if not 200 <= response.status < 300:
-                raise RuntimeError("Acknowledgement webhook rejected request")
+                raise RuntimeError("Webhook rejected request")
             confirmation = json.loads(response.read(1024))
             if (
                 not isinstance(confirmation, dict)
                 or confirmation.get("success") is not True
             ):
-                raise RuntimeError("Acknowledgement webhook did not confirm delivery")
+                raise RuntimeError("Webhook did not confirm delivery")
         finally:
             connection.close()
+
+
+def webhook_sender[M](
+    url: str,
+    settings: Settings,
+    name: str,
+    on_result: Callable[[M, bool], None] | None = None,
+    before_send: Callable[[M], bool] | None = None,
+) -> WebhookSender[M] | None:
+    """None (nothing is sent) when the URL is empty, the secret is missing or the URL
+    is invalid: email is optional and never blocks the chat or a staff action."""
+    if not url:
+        return None
+    if not settings.n8n_webhook_secret.get_secret_value():
+        logger.warning("%s disabled reason=missing_secret", name)
+        return None
+    try:
+        return WebhookSender(
+            url,
+            settings.n8n_webhook_secret.get_secret_value(),
+            on_result,
+            before_send,
+            name,
+        )
+    except ValueError:
+        logger.warning("%s disabled reason=invalid_configuration", name)
+        return None
 
 
 def acknowledgement_sender(
@@ -140,18 +169,10 @@ def acknowledgement_sender(
     on_result: Callable[[Acknowledgement, bool], None] | None = None,
     before_send: Callable[[Acknowledgement], bool] | None = None,
 ) -> AcknowledgementSender | None:
-    if not settings.n8n_ack_webhook_url:
-        return None
-    if not settings.n8n_webhook_secret.get_secret_value():
-        logger.warning("acknowledgement disabled reason=missing_secret")
-        return None
-    try:
-        return WebhookSender(
-            settings.n8n_ack_webhook_url,
-            settings.n8n_webhook_secret.get_secret_value(),
-            on_result,
-            before_send,
-        )
-    except ValueError:
-        logger.warning("acknowledgement disabled reason=invalid_configuration")
-        return None
+    return webhook_sender(
+        settings.n8n_ack_webhook_url,
+        settings,
+        "acknowledgement",
+        on_result,
+        before_send,
+    )

@@ -63,6 +63,8 @@ class Settings(BaseSettings):
 
     # Optional local n8n acknowledgement delivery. Empty URL disables sending.
     n8n_ack_webhook_url: str = ""
+    # Optional n8n "ticket resolved" email. Empty URL disables sending.
+    n8n_status_webhook_url: str = ""
     n8n_webhook_secret: SecretStr = SecretStr("")
 
     # CloudWatch: JSON logs (and metrics embedded in them) are shipped to this log group when enabled.

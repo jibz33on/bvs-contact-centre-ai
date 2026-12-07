@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { saveTicketAction } from '../../lib/ticketApi'
 import { clockTime, newId } from '../../lib/clock'
-import { draftReply, TONES, type Tone } from '../../lib/drafts'
+import { draftReply, replyNote, TONES, type Tone } from '../../lib/drafts'
 import { useCase } from '../../store/caseContext'
 import type { Ticket } from '../../store/types'
 import { Card } from '../../ui/Card'
@@ -62,7 +62,7 @@ export function ReplyBox({ ticket, onChat }: { ticket: Ticket; onChat: boolean }
       <textarea id="reply" value={text} onChange={(e) => setText(e.target.value)} rows={7} />
       {error && <p role="alert">{error}</p>}
       <div className="reply-foot">
-        <span className="small muted">{onChat ? 'Appears in the customer’s chat' : 'Sent by email (simulated)'}</span>
+        <span className="small muted">{replyNote({ onChat, persistent: Boolean(ticket.persistent) })}</span>
         <button type="button" className="btn btn-primary" disabled={!text.trim() || busy} onClick={() => void send()}>
           Send reply
         </button>

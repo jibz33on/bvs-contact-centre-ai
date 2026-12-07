@@ -237,3 +237,13 @@ def test_overlapping_transactions_keep_revisions_monotonic(engine):
         later = pending.result(timeout=3)
     assert later.updated_at > reassigned.updated_at
     assert later.team == "Finance"
+
+
+def test_status_email_note_is_masked_and_bumps_revision(engine):
+    repo = PostgresTicketRepository(lambda: engine)
+    ticket = repo.save(draft())
+    repo.add_event(ticket.number, "Status email sent to t•••@example.test")
+    repo.add_event("999999", "ignored for an unknown ticket")
+    saved = repo.get(ticket.number)
+    assert saved.events[-1]["text"] == "Status email sent to t•••@example.test"
+    assert saved.updated_at > ticket.updated_at

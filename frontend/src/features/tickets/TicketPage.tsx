@@ -31,7 +31,6 @@ export function TicketPage() {
 
   const { ticket, application } = found
   const onChat = state.chat.memory.ticketId === ticket.id
-  const sure = ticket.confidence === null ? 'fallback rule' : `${Math.round(ticket.confidence * 100)}% sure`
   const isOpen = ticket.status === 'Open'
   return (
     <>
@@ -55,9 +54,6 @@ export function TicketPage() {
           <div className="ai-box">
             <b>Why the AI routed it here</b>
             <p>{ticket.reason}</p>
-            <p className="small">
-              Rule: {ticket.rule} · {ticket.category} · {sure}
-            </p>
           </div>
           <Card title="Conversation">
             <ul className="conversation">
