@@ -6,12 +6,14 @@ import { CallDialog } from '../call/CallDialog'
 import { ChatWidget } from '../chat/ChatWidget'
 import { useChat } from '../chat/useChat'
 
-const TOPICS: ReadonlyArray<{ icon: IconName; title: string; text: string; ask: string }> = [
-  { icon: 'status', title: 'Application status', text: 'Where is my visa or attestation?', ask: 'What is the status of my application?' },
-  { icon: 'upload', title: 'Documents', text: 'Passport, visa copy or Emirates ID', ask: 'Which documents are missing?' },
-  { icon: 'calendar', title: 'Appointments', text: 'Book, move or cancel a slot', ask: 'I need to reschedule my appointment' },
-  { icon: 'question', title: 'Questions', text: 'Fees, steps and opening hours', ask: 'What are your opening hours?' },
-  { icon: 'alert', title: 'Complaints', text: 'Something went wrong? Tell us', ask: 'I want to make a complaint, my visa is late' },
+// Neutral openers: the assistant asks the follow-up. Questions just opens the chat.
+const TOPICS: ReadonlyArray<{ icon: IconName; title: string; text: string; ask?: string }> = [
+  { icon: 'status', title: 'Application status', text: 'Where is my visa or attestation?', ask: 'Where is my application?' },
+  { icon: 'upload', title: 'Documents', text: 'Send a passport, visa copy or Emirates ID', ask: 'I need to send a document' },
+  { icon: 'calendar', title: 'Appointments', text: 'Check or move your appointment', ask: 'I want to move my appointment' },
+  { icon: 'question', title: 'Questions', text: 'Fees, steps and opening hours' },
+  { icon: 'alert', title: 'Complaints', text: 'Something went wrong? Tell us', ask: 'I have a complaint' },
+  { icon: 'chat', title: 'Talk to a person', text: "We'll pass you to the right team", ask: 'I want to speak to a person' },
 ]
 
 export function PortalPage() {
@@ -46,23 +48,10 @@ export function PortalPage() {
             <Icon name="chat" /> {chat.messages.length ? 'Continue the chat' : 'Start a chat'}
             {chat.unreadReplies > 0 && <span className="badge">{chat.unreadReplies} new</span>}
           </button>
-          <button type="button" className="btn btn-lg" onClick={() => setCallOpen(true)}>
-            <Icon name="phone" /> Call us
-          </button>
         </div>
-      </section>
-
-      <section className="scenario">
-        <div>
-          <b>Try a real case: Aisha Khan, BVS-10234</b>
-          <p className="muted">
-            Her residence visa is 14 days late and she is unhappy. Send her complaint, then switch to the staff console
-            to see the ticket the AI created.
-          </p>
-        </div>
-        <button type="button" className="btn btn-primary" onClick={() => openChat(SAMPLE_CHIPS.aisha.say)}>
-          Play Aisha&apos;s case
-        </button>
+        <p className="hero-tip">
+          Have your application reference ready (it starts with BVS). Never share card numbers in the chat.
+        </p>
       </section>
 
       <section className="topics" aria-label="Common topics">
@@ -73,6 +62,24 @@ export function PortalPage() {
             <span>{topic.text}</span>
           </button>
         ))}
+      </section>
+
+      <section className="scenario" aria-label="Demo guide">
+        <div>
+          <b>Demo: try a real case (Aisha Khan, BVS-10234)</b>
+          <p className="muted">
+            Her residence visa is 14 days late. Send her complaint, then open the staff console to see the ticket the
+            AI created.
+          </p>
+        </div>
+        <div className="hero-actions">
+          <button type="button" className="btn btn-primary" onClick={() => openChat(SAMPLE_CHIPS.aisha.say)}>
+            Play Aisha&apos;s case
+          </button>
+          <button type="button" className="btn" onClick={() => setCallOpen(true)}>
+            <Icon name="phone" /> Hear a sample call
+          </button>
+        </div>
       </section>
 
       {isChatOpen && <ChatWidget onClose={closeChat} />}
