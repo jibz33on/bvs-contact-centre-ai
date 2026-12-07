@@ -1,0 +1,116 @@
+{
+  "name": "BVS status update email",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bvs-status-update",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "843e8ffa-9d0c-40a7-8026-3e24f293e956",
+      "name": "Status update webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -256,
+        -16
+      ],
+      "webhookId": "27022df5-17ab-44ac-9ab9-89a8f968b11f"
+    },
+    {
+      "parameters": {
+        "fromEmail": "<sender mailbox for the existing SMTP credential>",
+        "toEmail": "={{ $json.body.email }}",
+        "subject": "={{ `Your BVS request #${$json.body.ticket_number} is resolved` }}",
+        "emailFormat": "text",
+        "text": "={{ `Hi ${$json.body.first_name},\\nGood news: your request #${$json.body.ticket_number} – ${$json.body.subject}${typeof $json.body.application_ref === \"string\" && $json.body.application_ref !== \"\" ? ` (application ${$json.body.application_ref})` : \"\"} has been resolved by our ${$json.body.team}.\\n${typeof $json.body.staff_message === \"string\" && $json.body.staff_message !== \"\" ? `Message from our ${$json.body.team}:\\n${$json.body.staff_message}\\n` : \"\"}If you still need help, chat with us on the BVS website. Please don't reply to this email.\\nBVS Global` }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "0012c1be-ab1c-4efa-ae53-bdb2ebed2ff8",
+      "name": "Send status update",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        -16
+      ],
+      "webhookId": "65f1dad4-0f80-48bc-a2aa-400f03545b98",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"success\":true}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "8b752d39-6ab3-4220-8b6e-c3f35c774f49",
+      "name": "Email accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        272,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"success\":false}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "48c3f0b9-8a44-48b2-af8c-dd329df51574",
+      "name": "Email failed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        272,
+        112
+      ]
+    }
+  ],
+  "connections": {
+    "Status update webhook": {
+      "main": [
+        [
+          {
+            "node": "Send status update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send status update": {
+      "main": [
+        [
+          {
+            "node": "Email accepted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": []
+}
