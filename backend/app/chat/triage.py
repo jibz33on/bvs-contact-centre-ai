@@ -178,6 +178,14 @@ DOCUMENT_TRIAGE = MappingProxyType(
             "The passport has expired or expires within 6 months.",
             "Help the customer send a valid passport",
         ),
+        "check_failed": TriageResult(
+            "Document check",
+            "Medium",
+            "Front desk",
+            "Automatic passport check failed → Front desk, Medium",
+            "The passport was saved, but the automatic check failed.",
+            "Check the passport by hand",
+        ),
     }
 )
 

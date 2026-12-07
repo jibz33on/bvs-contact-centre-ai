@@ -72,7 +72,8 @@ def after_upload(
         case Received():
             # A verdict here means our check failed: received, but strikes stay.
             keeps_strikes = verdict is not None
-            return _received(turn, offer, outcome, application, facts, keeps_strikes)
+            result = _received(turn, offer, outcome, application, facts, keeps_strikes)
+            return _flag_failed_check(result, application) if keeps_strikes else result
         case NotSaved():
             return turn.answer(
                 "upload_rejected", templates.UPLOAD_NOT_SAVED, facts, (), button
@@ -90,6 +91,18 @@ def after_upload(
                 (),
                 button,
             )
+
+
+def _flag_failed_check(
+    result: PolicyResult, application: Application | None
+) -> PolicyResult:
+    """Our check failed, so a person must look. A chat that already has a ticket gets a
+    note on it instead (added by the service), so its route is never changed."""
+    if result.memory.escalation is not None:
+        return result
+    turn = Turn(result.understood, result.memory)
+    action, flagged = flag_document(turn, application, "check_failed")
+    return replace(result, memory=flagged, actions=(action, *result.actions))
 
 
 def _button(offer: UploadOffer) -> RequestUploadAction:

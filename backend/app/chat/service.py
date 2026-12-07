@@ -45,6 +45,9 @@ logger = logging.getLogger(__name__)
 
 LOCK_STRIPES = 64
 EMAIL_MARKER = "[email shared]"
+CHECK_FAILED_NOTE = (
+    "Automatic passport check failed — please check the passport by hand"
+)
 
 
 class StripedLocks:
@@ -168,8 +171,8 @@ class ChatService:
             message = upload_turn.customer_line(len(files))
             result, ticket = self._persist_ticket(session, result, message)
             response = _response(session.id, result, is_new=False)
-            if ticket is not None and isinstance(outcome, Received):
-                intake.link_ticket(_upload_ids(offer, outcome), ticket.id)
+            if isinstance(outcome, Received):
+                self._link_upload(session, intake, offer, outcome, ticket, verdict)
             session = self._log_request(session, result, ticket, started, started_at)
             message_id = f"upload-{self._new_id()}"
             self._save_turn(session, message, message_id, response, result, ticket)
@@ -178,6 +181,26 @@ class ChatService:
                 extra={"fields": {"outcome": result.outcome, "files": len(files)}},
             )
             return response
+
+    def _link_upload(
+        self,
+        session: ChatSession,
+        intake: DocumentIntake,
+        offer: UploadOffer,
+        outcome: Received,
+        ticket: Ticket | None,
+        verdict: Verdict | None,
+    ) -> None:
+        """Every upload in a chat with a ticket shows on that ticket. When our check
+        failed and the ticket was already open, a note tells staff to check by hand."""
+        linked = ticket
+        if linked is None and session.ticket_number:
+            linked = self._tickets.get(session.ticket_number)
+        if linked is None:
+            return
+        intake.link_ticket(_upload_ids(offer, outcome), linked.id)
+        if ticket is None and verdict is not None and verdict.outcome == "not_checked":
+            self._tickets.add_event(linked.number, CHECK_FAILED_NOTE)
 
     def _log_request(
         self,

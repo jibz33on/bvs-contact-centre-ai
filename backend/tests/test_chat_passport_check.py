@@ -143,13 +143,13 @@ def test_not_a_passport_says_so() -> None:
     assert "doesn't look like a passport page" in reply.reply
 
 
-def test_when_nova_fails_the_upload_is_just_received_and_not_a_try() -> None:
+def test_when_nova_fails_the_upload_is_received_and_not_a_try() -> None:
     chat = asked_maria(ReadFailed("timeout"))
 
     reply = chat.upload(PHOTOS)
 
     assert "I've received your passport (2 files)" in reply.reply
-    assert not any(isinstance(a, EscalateAction) for a in reply.actions)
+    assert not any(isinstance(a, RequestUploadAction) for a in reply.actions)
     (row,) = chat.documents.uploads
     assert row.status == "received"
 
@@ -276,3 +276,52 @@ def test_front_and_back_pages_share_one_check_id() -> None:
     front, back = chat.documents.uploads
     assert chat.documents.results[front.id]["check_id"] == str(front.id)
     assert chat.documents.results[back.id]["check_id"] == str(front.id)
+
+
+def complaint_then_passport(*answers) -> CheckingChat:
+    chat = CheckingChat(*answers)
+    chat.say(
+        MARIA,
+        "I want to talk to a real person",
+        "This is unacceptable, my visa is late",
+    )
+    chat.send("Can I send my passport?")
+    return chat
+
+
+def test_an_upload_in_a_chat_with_a_ticket_is_linked_to_that_ticket() -> None:
+    chat = complaint_then_passport((page(),))
+    (ticket,) = chat.service._tickets.list()
+
+    chat.upload(PHOTOS)
+
+    (row,) = chat.documents.uploads
+    assert chat.documents.tickets == {row.id: ticket.id}
+
+
+def test_a_failed_check_in_a_chat_with_a_ticket_is_noted_on_that_ticket() -> None:
+    chat = complaint_then_passport(ReadFailed("timeout"))
+    (before,) = chat.service._tickets.list()
+
+    reply = chat.upload(PHOTOS)
+
+    assert "I've received your passport" in reply.reply
+    (after,) = chat.service._tickets.list()
+    assert (after.team, after.reason) == (before.team, before.reason)
+    events = [event["text"] for event in after.events]
+    assert any("Automatic passport check failed" in text for text in events)
+    (row,) = chat.documents.uploads
+    assert chat.documents.tickets == {row.id: after.id}
+
+
+def test_a_failed_check_without_a_ticket_opens_one_for_the_front_desk() -> None:
+    chat = asked_maria(ReadFailed("timeout"))
+
+    reply = chat.upload(PHOTOS)
+
+    assert "I've received your passport (2 files)" in reply.reply
+    (ticket,) = chat.service._tickets.list()
+    assert (ticket.team, ticket.category) == ("Front desk", "Document check")
+    assert "automatic check failed" in ticket.why.lower()
+    (row,) = chat.documents.uploads
+    assert chat.documents.tickets == {row.id: ticket.id}
