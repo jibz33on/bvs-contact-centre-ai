@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { draftReply } from './drafts'
+import { draftReply, replyNote } from './drafts'
 
 const input = {
   customerName: 'Aisha Khan',
@@ -32,5 +32,32 @@ describe('draftReply', () => {
 
     expect(text.startsWith('Dear Aisha Khan,')).toBe(true)
     expect(text).toContain('Kind regards')
+  })
+})
+
+describe('replyNote', () => {
+  it('says a saved reply is emailed when the ticket is resolved', () => {
+    expect(replyNote({ onChat: false, persistent: true })).toBe(
+      'Emailed to the customer when you mark the ticket resolved (if they gave an email).',
+    )
+  })
+
+  it('says a reply also appears in a chat that is open in this browser', () => {
+    expect(replyNote({ onChat: true, persistent: true })).toBe(
+      'Appears in the customer’s chat, and is emailed when you mark the ticket resolved.',
+    )
+  })
+
+  it('never claims an email for a demo-only ticket', () => {
+    expect(replyNote({ onChat: false, persistent: false })).toBe('Saved on this demo ticket only.')
+    expect(replyNote({ onChat: true, persistent: false })).toBe('Appears in the customer’s chat.')
+  })
+
+  it('never says the email is simulated', () => {
+    for (const onChat of [true, false]) {
+      for (const persistent of [true, false]) {
+        expect(replyNote({ onChat, persistent })).not.toMatch(/simulated/i)
+      }
+    }
   })
 })

@@ -167,6 +167,7 @@ class TicketRepository(Protocol):
     ) -> Ticket | None: ...
     def claim_ack(self, number: str) -> bool: ...
     def record_ack(self, number: str, sent: bool, email: str) -> None: ...
+    def add_event(self, number: str, message: str) -> None: ...
 
 
 class InMemoryTicketRepository:
@@ -333,6 +334,21 @@ class InMemoryTicketRepository:
                 ticket, ack_state="sending", ack_requested=False
             )
             return True
+
+    def add_event(self, number: str, message: str) -> None:
+        with self._lock:
+            ticket = self._tickets.get(number)
+            if ticket is None:
+                return
+            now = datetime.now(UTC)
+            self._tickets[number] = replace(
+                ticket,
+                updated_at=now,
+                events=(
+                    *ticket.events,
+                    {"text": masked(message), "at": now.isoformat()},
+                ),
+            )
 
     def record_ack(self, number: str, sent: bool, email: str) -> None:
         with self._lock:

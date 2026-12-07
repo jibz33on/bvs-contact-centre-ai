@@ -259,6 +259,17 @@ class PostgresTicketRepository:
                 is not None
             )
 
+    def add_event(self, number: str, message: str) -> None:
+        with self._transaction() as connection:
+            ticket_id = connection.execute(
+                text("""UPDATE tickets SET
+                updated_at = GREATEST(updated_at + INTERVAL '1 microsecond', clock_timestamp())
+                WHERE number = :number RETURNING id"""),
+                {"number": number},
+            ).scalar_one_or_none()
+            if ticket_id:
+                self._event(connection, ticket_id, message)
+
     def record_ack(self, number: str, sent: bool, email: str) -> None:
         with self._transaction() as connection:
             ticket_id = connection.execute(
@@ -342,3 +353,6 @@ class BoundedTicketRepository:
 
     def record_ack(self, number: str, sent: bool, email: str) -> None:
         self._call(self._repository.record_ack, number, sent, email)
+
+    def add_event(self, number: str, message: str) -> None:
+        self._call(self._repository.add_event, number, message)
