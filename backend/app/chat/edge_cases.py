@@ -73,6 +73,12 @@ NEW_ENQUIRY = re.compile(
     r"|get\s+(?:(?:my|a|the)\s+)?degree\s+attested)\b",
     re.IGNORECASE,
 )
+# A first-time visitor asking how this works is a new customer: explain, then offer help.
+HOW_IT_WORKS = re.compile(
+    r"\bhow (?:does|do) (?:this|it|you) work\b|\b(?:i'?m|i am) new to (?:this|bvs)\b"
+    r"|\bgetting started\b",
+    re.IGNORECASE,
+)
 OFF_TOPIC = re.compile(
     r"\b(?:weather|tell me a joke|football score|sports scores?)\b", re.IGNORECASE
 )
@@ -247,7 +253,9 @@ def _input_issue_reply(issue: InputIssue, memory: SessionMemory) -> PolicyResult
 
 
 def is_new_enquiry(message: str) -> bool:
-    return REF.search(message) is None and bool(NEW_ENQUIRY.search(message))
+    return REF.search(message) is None and bool(
+        NEW_ENQUIRY.search(message) or HOW_IT_WORKS.search(message)
+    )
 
 
 def redact_sensitive_numbers(message: str) -> str:
@@ -318,6 +326,9 @@ def _offer_new_enquiry(message: str, memory: SessionMemory) -> PolicyResult:
     faq = match_faq(message)
     facts = {"team": "Front desk"}
     reply = templates.NEW_ENQUIRY_OFFER
+    if HOW_IT_WORKS.search(message):
+        reply = f"{templates.HOW_IT_WORKS}\n\n{reply}"
+        return turn.answer("new_enquiry_explained", reply, facts, (templates.PERSON,))
     if faq:
         facts.update(faq_title=faq.entry.title, faq_answer=faq.entry.answer)
         reply = f"{templates.faq(faq.entry)}\n\n{reply}"

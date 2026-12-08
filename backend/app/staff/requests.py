@@ -55,6 +55,7 @@ _BY_OUTCOME = {
     "faq_answer": QUESTION,
     "faq_not_found": QUESTION,
     "new_enquiry": NEW_APPLICATION,
+    "new_enquiry_explained": NEW_APPLICATION,
     "enquiry_questions": NEW_APPLICATION,
     "enquiry_email": NEW_APPLICATION,
     "escalated": PERSON,

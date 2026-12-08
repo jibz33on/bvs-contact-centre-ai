@@ -221,6 +221,21 @@ PERSON_PAYMENT = TriageResult(
 NO_CONTACT_ACTION = "Reply in the chat: no email given, the customer is waiting there"
 
 
+def triage_new_enquiry(service: str | None, *, has_contact: bool) -> TriageResult:
+    """A new customer starting a service: the Front desk sets it up with them."""
+    result = GENERAL_TRIAGE["new-enquiry"]
+    if service:
+        result = replace(result, why=f'New customer needs: "{service}"')
+    if has_contact:
+        return replace(result, next_action="Email the customer to get them started")
+    return replace(
+        result,
+        priority="High",
+        rule=f"{result.rule}; no contact details → High",
+        next_action=NO_CONTACT_ACTION,
+    )
+
+
 def triage_person_request(
     reason: str | None,
     *,

@@ -235,14 +235,20 @@ def test_new_enquiry_offers_a_front_desk_handoff_without_identity(
 @pytest.mark.parametrize(
     "answer", ["Yes", "Talk to a person", "I want to talk to a person"]
 )
-def test_accepting_new_enquiry_creates_a_front_desk_handoff(
-    client: TestClient, answer: str
+def test_accepting_new_enquiry_collects_details_then_hands_to_the_front_desk(
+    answer: str,
 ) -> None:
-    _, accepted, repeated = conversation(
-        client, "new application", answer, "Talk to a person"
+    _, accepted, contact, service, repeated = policy_conversation(
+        "new application",
+        answer,
+        "Rahul Menon, rahul@example.test",
+        "A visit visa for the UK",
+        "Talk to a person",
     )
 
-    (action,) = accepted.actions
+    assert not accepted.actions and "email" in accepted.reply
+    assert not contact.actions and "service" in contact.reply
+    (action,) = service.actions
     assert isinstance(action, EscalateAction)
     assert (action.reason, action.category, action.team, action.priority) == (
         "new-enquiry",
@@ -250,7 +256,7 @@ def test_accepting_new_enquiry_creates_a_front_desk_handoff(
         "Front desk",
         "Medium",
     )
-    assert accepted.memory.ref is None and not repeated.actions
+    assert service.memory.ref is None and not repeated.actions
 
 
 def test_declining_new_enquiry_creates_no_ticket(client: TestClient) -> None:

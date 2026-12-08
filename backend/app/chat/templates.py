@@ -51,6 +51,12 @@ ABUSE_BOUNDARY = (
 NEW_ENQUIRY_OFFER = (
     "Would you like me to connect you with our Front desk to get started?"
 )
+HOW_IT_WORKS = (
+    "I can check an existing application, tell you which documents are missing, move an "
+    "appointment and answer questions about our services. If you're starting something "
+    "new, our Front desk sets it up with you: I'll take your name, email and the service "
+    "you need, and they'll get back to you."
+)
 NEW_ENQUIRY_DECLINED = "No problem. Just ask if you have any other questions."
 OFF_TOPIC = (
     "I can only help with BVS applications, appointments and questions about our services. "
@@ -503,6 +509,17 @@ def person_email_again(first_name: str | None) -> str:
         if first_name
         else PERSON_EMAIL_NEEDED
     )
+
+
+ASK_NEW_ENQUIRY_SERVICE = (
+    "Which service do you need, and for which country? For example, a visit visa "
+    "for the UK, or document attestation."
+)
+
+
+def new_enquiry_ask_service(first_name: str | None, opening: str) -> str:
+    who = f", {first_name}" if first_name else ""
+    return f"{opening}{who}. {ASK_NEW_ENQUIRY_SERVICE}"
 
 
 def person_ask_reason(first_name: str | None, opening: str) -> str:

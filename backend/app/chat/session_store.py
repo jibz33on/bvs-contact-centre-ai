@@ -72,6 +72,8 @@ class PersonIntake:
     urgent: bool = False
     complaint: bool = False
     email_asks: int = 1
+    # A new customer starting a service: asked which one, and the Front desk opens it.
+    new_enquiry: bool = False
 
 
 @dataclass(frozen=True)

@@ -75,9 +75,13 @@ def _after_contact(
     if intake.reason is not None:
         return Ready(memory, intake)
     asking = replace(intake, asking="reason")
-    return _ask(
-        memory, asking, templates.person_ask_reason(_first_name(memory), opening)
+    first = _first_name(memory)
+    reply = (
+        templates.new_enquiry_ask_service(first, opening)
+        if intake.new_enquiry
+        else templates.person_ask_reason(first, opening)
     )
+    return _ask(memory, asking, reply)
 
 
 def start(
@@ -85,12 +89,16 @@ def start(
     understanding: Understanding,
     memory: SessionMemory,
     application: Application | None,
+    *,
+    new_enquiry: bool = False,
 ) -> PolicyResult | Ready:
-    """The first "I want a person": ask only for what isn't known yet."""
+    """The first "I want a person" (or "yes" to the Front desk offer for a new
+    customer): ask only for what isn't known yet."""
     intake = PersonIntake(
         email=application.email if application else None,
         reason=message if REASON_CLAUSE.search(message) else None,
         urgent=understanding.urgent,
+        new_enquiry=new_enquiry,
     )
     if intake.email is None:
         return _ask(memory, intake, templates.person_ask_contact(_first_name(memory)))

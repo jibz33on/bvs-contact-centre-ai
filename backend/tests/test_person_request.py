@@ -204,3 +204,52 @@ def test_asking_again_after_the_ticket_does_not_start_over():
 
     assert "already with our" in again.reply
     assert len(tickets.list()) == 1
+
+
+def test_new_enquiry_asks_name_email_and_service_before_any_ticket():
+    send, tickets, _, _ = chat()
+    offer = send("I want to apply for a visit visa")
+    assert "Front desk" in offer.reply
+
+    asked = send("sure")
+
+    assert "name" in asked.reply and "email" in asked.reply
+    assert tickets.list() == []
+    assert not any(action.type == "escalate" for action in asked.actions)
+
+
+def test_new_enquiry_asks_which_service_then_opens_a_front_desk_ticket():
+    send, tickets, sender, _ = chat()
+    send("I want to apply for a visit visa")
+    send("sure")
+
+    asked = send(f"Rahul Menon, {EMAIL}")
+    assert "service" in asked.reply and "country" in asked.reply
+    assert tickets.list() == []
+
+    done = send("A visit visa for the UK")
+
+    ticket = only_ticket(tickets)
+    assert ticket.team == "Front desk" and ticket.category == "New enquiry"
+    assert ticket.customer == "Rahul Menon"
+    assert ticket.contact_email == EMAIL
+    assert "visit visa for the UK" in ticket.why
+    assert done.actions[0].type == "escalate"
+    assert len(sender.messages) == 1
+
+
+def test_new_enquiry_declined_opens_nothing():
+    send, tickets, _, _ = chat()
+    send("I want to apply for a visit visa")
+
+    send("no thanks")
+
+    assert tickets.list() == []
+
+
+def test_how_does_this_work_explains_before_offering_the_desk():
+    send, _, _, _ = chat()
+
+    reply = send("I am new to this. How does this work?")
+
+    assert "check an existing application" in reply.reply

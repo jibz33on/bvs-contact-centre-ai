@@ -44,6 +44,7 @@ from app.chat.triage import (
     TriageResult,
     reply_within,
     triage,
+    triage_new_enquiry,
     triage_person_request,
 )
 from app.chat.understanding import (
@@ -108,6 +109,10 @@ def decide(
     if isinstance(reply, PolicyResult):
         return _verify_edge_details(message, understanding, reply, repository)
     understanding, memory, handoff_reason = reply
+    if handoff_reason == "new-enquiry" and _asks_details_first(memory):
+        # A new customer said yes to the Front desk: get who they are and what they
+        # need first, so staff never open an empty ticket.
+        return _start_new_enquiry(message, understanding, memory)
     if handoff_reason is not None:
         if understanding.source == "nova":
             memory = resolve_identity(message, memory, understanding, repository).memory
@@ -733,6 +738,18 @@ def _start_person_request(
     return _open_person_ticket(step, application)
 
 
+def _start_new_enquiry(
+    message: str, understanding: Understanding, memory: SessionMemory
+) -> PolicyResult:
+    understanding = Understanding(
+        "human", None, None, None, understanding.urgent, understanding.frustrated
+    )
+    step = person_request.start(message, understanding, memory, None, new_enquiry=True)
+    if isinstance(step, PolicyResult):
+        return step
+    return _open_person_ticket(step, None)
+
+
 def _person_ticket(
     ready: person_request.Ready, repository: ApplicationRepository
 ) -> PolicyResult:
@@ -746,18 +763,25 @@ def _open_person_ticket(
     """One ticket with what the customer told us; the reason picks team and priority."""
     intake = ready.intake
     memory = replace(ready.memory, person_intake=None)
-    result = triage_person_request(
-        intake.reason,
-        urgent=intake.urgent,
-        complaint=intake.complaint,
-        has_contact=intake.email is not None,
-        application=application,
-    )
-    turn = Turn(Understood(intent="human", label=person_request.LABEL), memory)
+    has_contact = intake.email is not None
+    if intake.new_enquiry and not (intake.urgent or intake.complaint):
+        reason: EscalationReason = "new-enquiry"
+        label = edge_cases.NEW_ENQUIRY_LABEL
+        result = triage_new_enquiry(intake.reason, has_contact=has_contact)
+    else:
+        reason, label = "human", person_request.LABEL
+        result = triage_person_request(
+            intake.reason,
+            urgent=intake.urgent,
+            complaint=intake.complaint,
+            has_contact=has_contact,
+            application=application,
+        )
+    turn = Turn(Understood(intent=reason, label=label), memory)
     opened = _escalate(
         intake.reason or "",
         turn,
-        "human",
+        reason,
         application,
         contact=intake.email,
         triaged=result,

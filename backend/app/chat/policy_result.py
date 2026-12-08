@@ -51,6 +51,7 @@ Outcome = Literal[
     "malformed_reference",
     "sensitive_number",
     "new_enquiry",
+    "new_enquiry_explained",
     "new_enquiry_declined",
     "contact_email",
     "person_details",

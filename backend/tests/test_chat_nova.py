@@ -101,9 +101,8 @@ def test_nova_handoff_answer_still_needs_a_pending_offer(
     )
     assert result.memory.ref is None
     if answer == "yes":
-        assert result.actions[0].reason == (
-            "new-enquiry" if offer == "new" else "human"
-        )
+        # A new customer is asked who they are and what they need before any ticket.
+        assert result.outcome == "person_details" and not result.actions
     else:
         assert not result.actions and "No problem" in result.reply
     unsolicited = decide("Yes", reading, SessionMemory(), repository)
