@@ -1,17 +1,20 @@
 """Install the case schema and reset the synthetic demo records."""
 
 import os
+from contextlib import nullcontext
 from dataclasses import asdict
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
 from botocore.exceptions import BotoCoreError, ClientError
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.cases.demo_data import DEMO_APPLICATIONS
 from app.chat.edge_cases import EMAIL
 from app.integrations.db import DatabaseConfigError, get_engine
+
+DEMO_SEED_LOCK = text("SELECT pg_advisory_xact_lock(730586873410451458)")
 
 _CUSTOMER = text("""
     INSERT INTO customers (id, full_name, email, phone)
@@ -48,7 +51,8 @@ class DemoReferenceConflict(RuntimeError):
     """An application reference belongs to a customer outside the seed."""
 
 
-def seed_demo(engine: Engine, inbox: str) -> None:
+def seed_demo(engine: Engine | Connection, inbox: str) -> None:
+    """Seed a new database or reuse an existing transaction with the schema installed."""
     inbox = inbox.strip().lower()
     if not EMAIL.fullmatch(inbox):
         raise ValueError("Set DEMO_INBOX to a valid email address.")
@@ -57,11 +61,13 @@ def seed_demo(engine: Engine, inbox: str) -> None:
     if not local:
         raise ValueError("Set DEMO_INBOX to a valid email address.")
 
-    schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
-    with engine.begin() as connection:
+    reuse_connection = isinstance(engine, Connection)
+    with nullcontext(engine) if reuse_connection else engine.begin() as connection:
         # Serialize seed runs, including the initial CREATE TABLE IF NOT EXISTS.
-        connection.execute(text("SELECT pg_advisory_xact_lock(730586873410451458)"))
-        connection.exec_driver_sql(schema)
+        connection.execute(DEMO_SEED_LOCK)
+        if not reuse_connection:
+            schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
+            connection.exec_driver_sql(schema)
         for application in DEMO_APPLICATIONS:
             first = application.name.split(maxsplit=1)[0].lower()
             params = {
