@@ -98,6 +98,9 @@ def decide(
     booking = handle_slot_reply(message, understanding, memory, repository)
     if isinstance(booking, PolicyResult):
         return booking
+    found = _email_finds_case(message, booking, repository)
+    if found is not None:
+        return _finish_lookup(lookup.lookup_turn(booking), found)
     step = enquiry.continue_enquiry(message, understanding, booking)
     if isinstance(step, PolicyResult):
         return step
@@ -414,6 +417,18 @@ def continue_application_lookup(
     return lookup.continue_application_lookup(
         message, reading, memory, repository, _finish_lookup
     )
+
+
+def _email_finds_case(
+    message: str, memory: SessionMemory, repository: ApplicationRepository
+) -> Application | None:
+    """During the team's questions, an email that matches the customer's name still
+    finds their application: no need to wait for staff."""
+    email = edge_cases.EMAIL.search(message)
+    if memory.enquiry is None or memory.name is None or email is None:
+        return None
+    matches = repository.find_by_name_and_email(memory.name, email[0])
+    return matches[0] if len(matches) == 1 else None
 
 
 def _finish_lookup(turn: Turn, application: Application) -> PolicyResult:
@@ -812,7 +827,12 @@ def _escalate(
     if existing and (not is_anonymous_urgent or existing.priority == "High"):
         return turn.answer(
             "already_escalated",
-            templates.already_escalated(existing),
+            templates.already_escalated(
+                existing,
+                # Staff are still looking for the case: the customer can skip the wait.
+                no_case_yet=existing.reason == "case-lookup"
+                and turn.memory.ref is None,
+            ),
             {
                 "reason": existing.reason,
                 "team": existing.team,

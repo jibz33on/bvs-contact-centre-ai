@@ -81,7 +81,7 @@ def test_first_miss_offers_both_choices_without_nova():
 def test_retry_chip_asks_for_email_and_finds_a_match():
     chat = start_lookup()
     missed = chat.send(WRONG_EMAIL)
-    assert chat.send(missed.chips[0].say).reply == QUESTION
+    assert QUESTION in chat.send(missed.chips[0].say).reply
     found = chat.send(EMAIL)
     assert found.memory.ref == AISHA.ref
     assert not any(action.type == "escalate" for action in found.actions)
@@ -110,7 +110,8 @@ def test_pass_to_the_team_continues_without_another_lookup(monkeypatch):
     monkeypatch.setattr(chat.repository, "find_by_name_and_email", lookup)
     missed = chat.send(WRONG_EMAIL)
     assert_front_desk_enquiry(chat, chat.send(missed.chips[1].say).reply)
-    lookup.assert_called_once_with(AISHA.name, WRONG_EMAIL)
+    # The contact email is checked once more in case it finds the case; it doesn't.
+    assert lookup.call_args_list[0].args == (AISHA.name, WRONG_EMAIL)
 
 
 def test_multiple_applications_offer_a_choice():
@@ -414,3 +415,63 @@ def test_surname_and_reference_together_verify():
     chat.say("I need an update on my visa", "Its Aisha")
     answer = chat.send("Khan, BVS-10234")
     assert answer.memory.ref == AISHA.ref
+
+
+def test_a_typo_email_is_not_treated_as_an_id_number():
+    chat = start_lookup()
+
+    reply = chat.send("demo@+aisha@example.com")
+
+    assert "card or ID numbers" not in reply.reply
+    assert "doesn't look quite right" in reply.reply
+    fixed = chat.send(EMAIL)
+    assert fixed.memory.ref == AISHA.ref
+
+
+@pytest.mark.parametrize(
+    "answer", ["Check again", "try again", "Another email", "Yes", "search again"]
+)
+def test_retry_words_ask_for_the_email_again_and_never_become_a_name(answer):
+    chat = start_lookup()
+    chat.send(WRONG_EMAIL)
+
+    again = chat.send(answer)
+
+    assert QUESTION in again.reply
+    assert again.memory.name == "Aisha Khan"
+    assert not any(action.type == "escalate" for action in again.actions)
+    found = chat.send(EMAIL)
+    assert found.memory.ref == AISHA.ref
+
+
+def test_a_matching_email_during_the_team_questions_finds_the_application():
+    chat = start_lookup()
+    chat.send(WRONG_EMAIL)
+    chat.send("Pass it to the team")
+
+    found = chat.send(f"its {EMAIL}")
+
+    assert found.memory.ref == AISHA.ref
+    assert AISHA.ref in found.reply
+    assert not any(action.type == "escalate" for action in found.actions)
+
+
+def test_after_the_hand_over_the_customer_is_told_a_reference_still_works():
+    chat = start_lookup()
+    chat.send(WRONG_EMAIL)
+    chat.send("Pass it to the team")
+    chat.say("Residence visa", "This week", "contact@example.com")
+
+    asked = chat.send("What is my application status?")
+
+    assert "already with our" in asked.reply
+    assert "starts with BVS" in asked.reply
+
+
+def test_part_of_a_mistyped_email_is_never_hidden_as_an_id_number():
+    from app.chat.edge_cases import redact_sensitive_numbers
+
+    assert redact_sensitive_numbers("jibz33on@+yusuf@gmail.com") == (
+        "jibz33on@+yusuf@gmail.com"
+    )
+    assert redact_sensitive_numbers("passport AB1234567") == "passport [removed]"

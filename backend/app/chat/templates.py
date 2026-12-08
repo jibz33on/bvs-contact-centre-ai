@@ -376,12 +376,19 @@ NOT_UNDERSTOOD_OPTIONS = (
 )
 
 
-def already_escalated(escalation: Escalation) -> str:
-    return (
+REFERENCE_STILL_WORKS = (
+    "If you find your reference (it starts with BVS), share it here and I'll check "
+    "right away."
+)
+
+
+def already_escalated(escalation: Escalation, *, no_case_yet: bool = False) -> str:
+    reply = (
         f"Your case is already with our {team_name(escalation.team)}. I've added "
         "your message, "
         f"and a person will reply {reply_within(escalation.priority)}."
     )
+    return f"{reply} {REFERENCE_STILL_WORKS}" if no_case_yet else reply
 
 
 def _complaint(

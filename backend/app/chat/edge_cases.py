@@ -94,7 +94,9 @@ SENSITIVE_NUMBER = re.compile(
     r"|(?P<email>[\w.+-]+@[\w-]+(?:\.[\w-]+)+)"
     r"|\d(?:[ \t-]*\d){12,}"
     r"|\d{8,}"
-    r"|(?a:\b(?=[A-Z0-9-]*[A-Z])(?=[A-Z0-9-]*[0-9])(?=[A-Z0-9-]{8})[A-Z0-9]+(?:-[A-Z0-9]+)*\b)",
+    # An ID-like word, but never part of an email, even a mistyped one ("name1234@+x@y").
+    r"|(?a:(?<![@+])\b(?=[A-Z0-9-]*[A-Z])(?=[A-Z0-9-]*[0-9])(?=[A-Z0-9-]{8})"
+    r"[A-Z0-9]+(?:-[A-Z0-9]+)*\b(?![@+]))",
     re.IGNORECASE,
 )
 REDACTED = "[removed]"

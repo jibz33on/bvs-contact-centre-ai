@@ -29,6 +29,20 @@ LOOKUP_NOT_FOUND = (
     "different email address. Would you like to try another one, or shall I pass "
     "this to our team to find it for you?"
 )
+LOOKUP_EMAIL_AGAIN = (
+    "Sure, let's try again. What's the email you applied with? Please type it exactly "
+    "as it appears in your confirmation email."
+)
+LOOKUP_EMAIL_TYPO = (
+    "That email doesn't look quite right. Could you check it and send it again?"
+)
+# After a miss, these mean "let me try another email", never a person's name.
+RETRY_WORDS = re.compile(
+    r"^(?:yes|yeah|ok(?:ay)?|sure|please)?[\s,]*"
+    r"(?:(?:check|try|search|look)(?: it)? again|(?:try )?(?:an)?other (?:one|email)"
+    r"|(?:a )?different (?:one|email)|yes|yeah|ok(?:ay)?|sure|please)$",
+    re.IGNORECASE,
+)
 TRY_ANOTHER_EMAIL = "Try another email"
 PASS_TO_TEAM = "Pass it to the team"
 
@@ -41,6 +55,13 @@ def lookup_opening(name: str | None) -> str:
         )
     first = name.split()[0].title()
     return f"No problem, {first}, I can find it with your email instead. {LOOKUP_EMAIL}"
+
+
+def looks_like_broken_email(message: str, found: re.Match[str] | None) -> bool:
+    """An "@" that isn't one clean email: two of them, or a start like "+name@"."""
+    if "@" not in message:
+        return False
+    return found is None or message.count("@") > 1 or found[0][0] in "+.-"
 
 
 def lookup_turn(memory: SessionMemory) -> Turn:
@@ -69,6 +90,15 @@ def continue_application_lookup(
         return lookup_choices(turn, lookup.choices)
 
     supplied_email = edge_cases.EMAIL.search(message)
+    if looks_like_broken_email(message, supplied_email):
+        # A typo is not a try: ask again without counting a miss.
+        return turn.answer("application_lookup", LOOKUP_EMAIL_TYPO, {})
+    if (
+        lookup.email_retry
+        and supplied_email is None
+        and RETRY_WORDS.match(message.strip(" .!?"))
+    ):
+        return turn.answer("application_lookup", LOOKUP_EMAIL_AGAIN, {})
     name_text = (
         f"{message[: supplied_email.start()]} {message[supplied_email.end() :]}"
         if supplied_email
