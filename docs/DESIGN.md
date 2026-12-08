@@ -80,8 +80,9 @@ For the demo, every customer email goes to one demo inbox so it can be checked.
 - **No Textract:** not available on the Free plan.
 - **FAQ in the prompt, no search index (RAG):** the sample FAQ is small enough to fit, and a
   managed knowledge base has a high fixed cost. RAG is the upgrade once there are many documents.
-- **One server:** simplest to run for a demo. The backend keeps no state on the server, so it
-  can move to containers behind a load balancer later.
+- **One server:** simplest to run for a demo. Cases, tickets and documents live in RDS and S3.
+  Open chat conversations are kept in the server's memory for 30 minutes; moving them to
+  Postgres or Redis (behind the same interface) is the step before running several servers.
 
 ## Kept simple for the demo
 
