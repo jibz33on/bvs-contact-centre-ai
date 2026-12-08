@@ -21,17 +21,19 @@ FAQ = (
         "emirates-id-renewal",
         "Emirates ID renewal",
         ("emirates id", "eid", "renew", "renewal", "biometric"),
-        "Sample renewal checklist: passport, residence details, current Emirates ID and a recent "
-        "photo. The team can check whether biometrics or attendance are needed. Sample processing "
-        "is about 5 working days, subject to verification.",
+        "Sample renewal checklist: common documents include a passport, residence details, the "
+        "current Emirates ID and a recent photo. The team can check whether biometrics or "
+        "attendance are needed. Sample processing is about 5 working days, subject to "
+        "verification.",
     ),
     FaqEntry(
         "degree-attestation",
         "Degree attestation",
         ("degree", "attest", "university", "diploma", "transcript"),
-        "Sample degree attestation checklist: original certificate, passport copy and transcript. "
-        "Tell us the issuing and destination countries so staff can check translation and "
-        "certification steps. Sample processing is 3 to 5 working days after originals arrive.",
+        "Sample degree attestation checklist: common documents include the original certificate, "
+        "a passport copy and a transcript. Staff can use the issuing and destination countries to "
+        "check translation and certification steps. Sample processing is 3 to 5 working days "
+        "after originals arrive.",
     ),
     FaqEntry(
         "fees",
@@ -45,9 +47,9 @@ FAQ = (
         "opening-hours",
         "Opening hours",
         ("opening hours", "hours", "open", "close", "closing", "timing"),
-        "Sample centre hours are Monday to Saturday, 08:00 to 20:00. Confirm your branch and "
-        "whether submission or collection needs an appointment. Holiday hours may differ, and "
-        "chat enquiries can be left outside opening hours.",
+        "Sample centre hours are Monday to Saturday, 08:00 to 20:00. Appointment requirements for "
+        "submission or collection can vary by branch. Holiday hours may differ, and chat "
+        "enquiries can be left outside opening hours.",
     ),
     FaqEntry(
         "visit-visa-documents",
@@ -62,9 +64,9 @@ FAQ = (
             "travel to the uae",
             "come to the uae",
         ),
-        "Sample visit checklist: passport copy, recent photo and travel plans. Tell us your "
-        "nationality, destination, purpose and intended stay. Staff can check passport validity, "
-        "sponsor documents and the requirements for your trip.",
+        "Sample visit visa checklist: common documents include a passport copy, a recent photo "
+        "and your travel plans. The full list depends on the passport you travel on and how long "
+        "you plan to stay. Staff can confirm the exact requirements for your trip.",
     ),
     FaqEntry(
         "processing-times",
@@ -77,8 +79,8 @@ FAQ = (
             "how quickly",
         ),
         "Sample processing is 3 to 5 working days for attestation or a visit visa, and about 5 "
-        "working days for Emirates ID renewal. Extra checks and holidays can add time. For your "
-        "own case, provide your full name and BVS reference.",
+        "working days for Emirates ID renewal. Extra checks and holidays can add time. Staff can "
+        "check your case using your full name and BVS reference.",
     ),
     FaqEntry(
         "apostille-legalisation",
@@ -91,8 +93,8 @@ FAQ = (
             "consular",
         ),
         "Sample legalisation support covers apostille and embassy certification for documents "
-        "used abroad. Share the document type, issuing country and destination. Include any "
-        "instructions from the receiving organisation so staff can check the route.",
+        "used abroad. Staff can check the route based on the document type, issuing country, "
+        "destination and any instructions from the receiving organisation.",
     ),
     FaqEntry(
         "mofa-attestation",
@@ -105,7 +107,7 @@ FAQ = (
             "ministry attestation",
         ),
         "Sample MOFA guidance: earlier authentication or translation may be needed before the "
-        "ministry step. Share the issuing country, destination and existing stamps. Staff can "
+        "ministry step. Staff can use the issuing country, destination and existing stamps to "
         "check the certification sequence, including MEA steps for Indian documents.",
     ),
     FaqEntry(
@@ -120,7 +122,7 @@ FAQ = (
             "divorce certificate",
         ),
         "Sample personal attestation covers marriage, birth, police clearance and other personal "
-        "certificates. Share the issuing country, destination and purpose. Staff can check "
+        "certificates. Based on the issuing country, destination and purpose, staff can check "
         "originals, translation and any supporting evidence for name differences.",
     ),
     FaqEntry(
@@ -135,8 +137,8 @@ FAQ = (
             "memorandum",
         ),
         "Sample commercial attestation covers incorporation papers, powers of attorney, board "
-        "resolutions and invoices. Share the issuing country and receiving organisation’s "
-        "instructions. Staff can check signatory authority and notary, chamber or embassy steps.",
+        "resolutions and invoices. Staff can use the issuing country and receiving organisation’s "
+        "instructions to check signatory authority and notary, chamber or embassy steps.",
     ),
     FaqEntry(
         "legal-translation",
@@ -150,9 +152,9 @@ FAQ = (
             "into arabic",
             "into english",
         ),
-        "Sample translation support includes English and Arabic legal documents. Send a clear "
-        "copy of every page and state the target language and receiving authority. Staff can "
-        "check the certification needed and spelling of names against identity documents.",
+        "Sample translation support includes English and Arabic legal documents. A clear copy of "
+        "every page helps staff check the spelling of names against identity documents. "
+        "Certification depends on the target language and receiving authority.",
     ),
     FaqEntry(
         "travel-visas",
@@ -169,8 +171,8 @@ FAQ = (
             "travel visa",
             "visa for travel",
         ),
-        "Sample travel support covers Schengen, UK, USA, Canada, Australia and e-visas. Tell us "
-        "your nationality, destination, purpose and dates for a suitable document checklist. "
+        "Sample travel support covers Schengen, UK, USA, Canada, Australia and e-visas. The "
+        "document checklist depends on your nationality, destination, purpose and travel dates. "
         "Appointments and approval depend on the relevant authority.",
     ),
     FaqEntry(
@@ -185,7 +187,7 @@ FAQ = (
             "rejection letter",
         ),
         "Sample refusal support starts with reviewing the decision letter and its stated reasons. "
-        "Tell staff the destination and any deadline so they can check possible next steps. A new "
+        "Staff can check possible next steps based on the destination and any deadline. A new "
         "application or appeal depends on the circumstances, with approval decided by the "
         "authority.",
     ),
@@ -200,8 +202,8 @@ FAQ = (
             "investor visa",
         ),
         "Sample Golden Visa guidance covers routes such as investment, business, professional "
-        "work and study. Tell staff which route you are considering and what evidence you have. "
-        "They can check current eligibility criteria and any nomination or verification steps.",
+        "work and study. Based on the route and the evidence you have, staff can check current "
+        "eligibility criteria and any nomination or verification steps.",
     ),
     FaqEntry(
         "family-visa",
@@ -215,9 +217,10 @@ FAQ = (
             "visa for my wife",
             "visa for my husband",
         ),
-        "Sample family visa checklist: sponsor residence details, income evidence, tenancy papers "
-        "and relationship certificates. Tell us each dependant’s age and location. Staff can "
-        "check whether marriage or birth certificates need translation or attestation.",
+        "Sample family visa checklist: common documents include sponsor residence details, income "
+        "evidence, tenancy papers and relationship certificates. Each dependant’s age and "
+        "location can affect the checklist. Staff can check whether marriage or birth "
+        "certificates need translation or attestation.",
     ),
     FaqEntry(
         "visa-renewal",
@@ -230,9 +233,10 @@ FAQ = (
             "visa expiring",
             "before it expires",
         ),
-        "Sample residence renewal checklist: passport, Emirates ID, photo, medical and insurance "
-        "documents where required. Tell staff your expiry date, location and any sponsor changes. "
-        "If expiry or travel is close, ask a person to review the timing.",
+        "Sample residence renewal checklist: common documents include a passport, Emirates ID and "
+        "a photo. Medical and insurance documents may also be required. Staff can review timing "
+        "based on your expiry date, location and any sponsor changes, especially if expiry or "
+        "travel is close.",
     ),
     FaqEntry(
         "company-formation",
@@ -247,9 +251,9 @@ FAQ = (
             "trade license",
             "business setup",
         ),
-        "Sample company setup support covers mainland and free zone paperwork. Tell us the "
-        "business activity, owners, premises and staff visa needs. Staff can outline licensing "
-        "steps and charges, while licensing and banking approvals depend on separate checks.",
+        "Sample company setup support covers mainland and free zone paperwork. Staff can outline "
+        "licensing steps and charges based on the business activity, owners, premises and staff "
+        "visa needs. Licensing and banking approvals depend on separate checks.",
     ),
     FaqEntry(
         "pro-services",
@@ -264,8 +268,8 @@ FAQ = (
             "iqama",
         ),
         "Sample PRO support covers work permits, employment visas, labour cards and company "
-        "licence paperwork. Tell us the task, company location and deadline. Staff can check the "
-        "authorisations and employee documents needed for your request.",
+        "licence paperwork. Staff can check which authorisations and employee documents may be "
+        "needed based on the task, company location and deadline.",
     ),
     FaqEntry(
         "background-verification",
@@ -278,10 +282,9 @@ FAQ = (
             "due diligence",
             "screening",
         ),
-        "Sample background checks cover education, employment, identity and other records. "
-        "Specify the countries and checks needed, with the person’s required consent. Staff can "
-        "explain the documents and secure submission route, with timing dependent on record "
-        "checks.",
+        "Sample background checks cover education, employment, identity and other records. With "
+        "the person’s required consent, staff can explain the documents and secure submission "
+        "route for the relevant countries and checks. Timing depends on the record checks.",
     ),
     FaqEntry(
         "faster-processing",
@@ -296,16 +299,16 @@ FAQ = (
             "express service",
             "priority service",
         ),
-        "Sample guidance: there's no paid fast-track for applications. If you have urgent "
-        "travel, tell us your travel date and a person will review the timing.",
+        "Sample guidance: there's no paid fast-track for applications. For urgent travel, staff "
+        "can review the timing based on your travel date.",
     ),
     FaqEntry(
         "refund-policy",
         "Refund policy",
         ("refund policy", "refundable", "get a refund", "money back"),
         "Sample refund guidance: eligibility depends on the agreed terms, work already started "
-        "and third-party charges incurred. Tell staff the service and reason for your request so "
-        "they can review it. Refund amounts and approval require a case review.",
+        "and third-party charges incurred. Staff can review your request based on the service and "
+        "the reason for the refund. Refund amounts and approval require a case review.",
     ),
     FaqEntry(
         "payment-methods",
@@ -326,8 +329,8 @@ FAQ = (
         "Offices",
         ("where are you located", "your office", "branch", "near me", "your location"),
         "Sample office guidance includes Dubai and Abu Dhabi, with other locations subject to "
-        "service availability. Tell us your city and the service needed. Confirm the centre "
-        "address, hours and appointment arrangements before travelling.",
+        "service availability. Staff can confirm the centre address, hours and appointment "
+        "arrangements for your city and service before you travel.",
     ),
     FaqEntry(
         "contact-us",
@@ -340,9 +343,9 @@ FAQ = (
             "your phone number",
             "your email",
         ),
-        "Sample contact options include this chat and staff email follow-up. Explain the service "
-        "and how you would like staff to reply. Ask for a person for complaints, urgent travel or "
-        "Arabic assistance, with response timing subject to staff availability.",
+        "Sample contact options include this chat and staff email follow-up. Staff can follow up "
+        "on your enquiry through your preferred contact option. Ask for a person for complaints, "
+        "urgent travel or Arabic assistance, with response timing subject to staff availability.",
     ),
     FaqEntry(
         "countries-covered",
@@ -354,25 +357,26 @@ FAQ = (
             "which country",
             "worldwide",
         ),
-        "Sample international support depends on the country and service. For attestation, share "
-        "the issuing and destination countries. For travel support, share your nationality and "
-        "destination so staff can check availability and the appropriate route.",
+        "Sample international support depends on the country and service. For attestation, staff "
+        "can check availability and next steps based on the issuing and destination countries. "
+        "For travel support, they can check based on your nationality and destination.",
     ),
     FaqEntry(
         "services-overview",
         "Our services",
         ("what services", "what do you do", "what can you help with", "services u got"),
         "Sample services include visas, document attestation, Emirates ID, legal translation, PRO "
-        "paperwork, company setup and background checks. Tell us the service you need and the "
-        "relevant country. Staff can explain the checklist and next steps.",
+        "paperwork, company setup and background checks. Staff can explain the checklist and next "
+        "steps for the relevant service and country.",
     ),
     FaqEntry(
         "work-visa",
         "Work visa documents",
         ("need for a work visa", "work visa documents", "job visa", "visa for a job"),
-        "Sample work visa checklist: passport copy, recent photo and employer offer or contract. "
-        "Tell staff whether your employer has started the process and whether you are in the UAE. "
-        "They can check sponsor papers, qualification attestation and medical or ID steps.",
+        "Sample work visa checklist: common documents include a passport copy, a recent photo and "
+        "an employer offer or contract. Staff can check sponsor papers, qualification attestation "
+        "and medical or ID steps based on whether your employer has started the process and "
+        "whether you are in the UAE.",
     ),
     FaqEntry(
         "new-residence-visa",
@@ -383,17 +387,18 @@ FAQ = (
             "residency for the first",
             "new residency",
         ),
-        "Sample new residence checklist: passport, photo and sponsor or eligibility documents. "
-        "Tell staff your route and whether you are in the UAE. They can check the sequence for "
-        "medical screening, insurance and Emirates ID, including any attendance needed.",
+        "Sample new residence checklist: common documents include a passport, a photo and sponsor "
+        "or eligibility documents. Staff can check the sequence for medical screening, insurance "
+        "and Emirates ID based on your route and whether you are in the UAE, including any "
+        "attendance needed.",
     ),
     FaqEntry(
         "student-visa",
         "Student visa",
         ("student visa", "study visa", "visa to study", "university admission"),
-        "Sample student visa checklist: passport, photo and admission or enrolment letter. Tell "
-        "us your institution, course start date and location. Staff can check sponsorship, "
-        "funding, insurance and any guardian documents with your institution.",
+        "Sample student visa checklist: common documents include a passport, a photo and an "
+        "admission or enrolment letter. Staff can check sponsorship, funding, insurance and any "
+        "guardian documents with your institution based on the course start date and location.",
     ),
     FaqEntry(
         "new-emirates-id",
@@ -405,9 +410,9 @@ FAQ = (
             "first eid",
             "new eid",
         ),
-        "Sample first Emirates ID checklist: passport, photo and residence or entry documents. "
-        "Tell staff whether a request has already been submitted. They can check biometric steps, "
-        "attendance and which originals to bring.",
+        "Sample first Emirates ID checklist: common documents include a passport, a photo and "
+        "residence or entry documents. Staff can check biometric steps, attendance and which "
+        "originals to bring based on whether a request has already been submitted.",
     ),
     FaqEntry(
         "replace-emirates-id",
@@ -420,9 +425,9 @@ FAQ = (
             "lost my emirates id",
             "lost my emirates",
         ),
-        "Sample ID replacement guidance: tell staff whether the card is lost, stolen or damaged. "
-        "They can check reporting, identity documents, fees and attendance requirements. Mention "
-        "upcoming travel and keep the damaged card if available.",
+        "Sample ID replacement guidance depends on whether the card is lost, stolen or damaged. "
+        "Staff can check reporting, identity documents, fees and attendance requirements and "
+        "factor in any upcoming travel. Keep the damaged card if available.",
     ),
     FaqEntry(
         "send-documents",
@@ -442,8 +447,9 @@ FAQ = (
             "bring the original",
         ),
         "Sample guidance: clear copies may support an initial review, while attestation may need "
-        "original certificates and identity checks may need an original passport. Tell staff your "
-        "service and document type. Confirm what to bring before sending valuable originals.",
+        "original certificates and identity checks may need an original passport. Staff can "
+        "confirm what to bring for your service and document type before you send valuable "
+        "originals.",
     ),
     FaqEntry(
         "authorised-representative",
@@ -456,7 +462,7 @@ FAQ = (
             "someone else collecting",
         ),
         "Sample representative requirements may include an authorisation letter, representative "
-        "ID and applicant consent. Tell staff whether this is submission, collection or a "
+        "ID and applicant consent. Staff can confirm what applies to submission, collection or a "
         "progress enquiry. Another person’s case details require the appropriate verification and "
         "permission.",
     ),
@@ -470,9 +476,9 @@ FAQ = (
             "family member with me",
             "come with me",
         ),
-        "Sample companion guidance: tell staff if a relative, interpreter or carer will accompany "
-        "you. The centre can confirm entry rules, assistance arrangements and whether the "
-        "companion needs ID. Some checks require the applicant to attend personally.",
+        "Sample companion guidance covers relatives, interpreters and carers. The centre can "
+        "confirm entry rules, assistance arrangements and whether your companion needs ID. Some "
+        "checks require the applicant to attend personally.",
     ),
     FaqEntry(
         "weekend-holiday-hours",
@@ -486,7 +492,8 @@ FAQ = (
             "weekend opening",
         ),
         "Sample weekend hours are Saturday 08:00 to 20:00, with Sunday closed. Public holidays "
-        "may differ. Confirm the branch, date and availability of your service before travelling.",
+        "may differ. Staff can confirm availability for your branch, date and service before you "
+        "travel.",
     ),
     FaqEntry(
         "staff-enquiry-follow-up",
@@ -501,7 +508,7 @@ FAQ = (
         ),
         "Sample enquiry follow-up is by staff email or this chat using your chosen contact "
         "details. To add a receipt or document, reply here or to the staff email with the enquiry "
-        "reference if available. Explain what the attachment relates to.",
+        "reference if available. Add a short note if the attachment needs context.",
     ),
     FaqEntry(
         "typing-centre-reference",
@@ -514,8 +521,8 @@ FAQ = (
             "find my reference",
         ),
         "Sample typing centre guidance: check the receipt and confirmation email or SMS for a "
-        "reference like BVS-12345. A payment number may be different. If none is available, share "
-        "the centre, service and submission date for a staff enquiry.",
+        "reference like BVS-12345. A payment number may be different. If none is available, staff "
+        "can use the centre, service and submission date to help with your enquiry.",
     ),
     FaqEntry(
         "payment-summary",
@@ -549,7 +556,7 @@ FAQ = (
         "Documents issued abroad",
         ("issued abroad", "issued in india", "country of issue", "use abroad"),
         "Sample attestation guidance depends on the document type, issuing country and "
-        "destination. Share existing stamps and instructions from the receiving organisation. "
-        "Staff can check translation and certification steps before you send originals.",
+        "destination. Staff can use existing stamps and instructions from the receiving "
+        "organisation to check translation and certification steps before you send originals.",
     ),
 )
