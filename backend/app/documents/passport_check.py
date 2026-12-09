@@ -18,7 +18,13 @@ from app.cases.applications import ApplicationRepository
 from app.cases.demo_calendar import today as demo_today
 from app.chat.document_request import blocker_document
 from app.documents.passport_reader import ReadableFile, ReadFailed
-from app.documents.passport_rules import NOT_CHECKED, PageReading, Verdict, decide
+from app.documents.passport_rules import (
+    NOT_CHECKED,
+    PageReading,
+    Verdict,
+    decide,
+    field_evidence,
+)
 from app.documents.repository import DocumentRepository, UploadStatus
 from app.documents.service import Received
 from app.documents.upload_gate import FileKind
@@ -70,13 +76,37 @@ class PassportChecker:
         can_ask_back_page: bool = False,
     ) -> Verdict:
         """`front` is (upload id, S3 keys) of the page this back page belongs to."""
-        verdict = self._check(application, received, front, can_ask_back_page)
+        return self._counted(
+            application.name, application, received, front, can_ask_back_page
+        )
+
+    def check_walk_in(
+        self,
+        name: str,
+        received: Received,
+        front: tuple[str, tuple[str, ...]] | None = None,
+        can_ask_back_page: bool = False,
+    ) -> Verdict:
+        """A passport without an application: checked against the name given; no case
+        changes."""
+        return self._counted(name, None, received, front, can_ask_back_page)
+
+    def _counted(
+        self,
+        owner: str,
+        application: Application | None,
+        received: Received,
+        front: tuple[str, tuple[str, ...]] | None,
+        can_ask_back_page: bool,
+    ) -> Verdict:
+        verdict = self._check(owner, application, received, front, can_ask_back_page)
         emit_safely({"PassportChecks": (1, "Count")}, {"Outcome": verdict.outcome})
         return verdict
 
     def _check(
         self,
-        application: Application,
+        owner: str,
+        application: Application | None,
         received: Received,
         front: tuple[str, tuple[str, ...]] | None,
         can_ask_back_page: bool,
@@ -88,11 +118,17 @@ class PassportChecker:
         except (ReadFailed, BotoCoreError, ClientError) as exc:
             logger.warning("passport not checked reason=%s", type(exc).__name__)
             return NOT_CHECKED
-        verdict = decide(pages, application.name, self._today(), can_ask_back_page)
+        today = self._today()
+        verdict = decide(pages, owner, today, can_ask_back_page)
         ids = [i for i in (received.upload_id, _uuid(front)) if i is not None]
-        if not self._record(ids, verdict):
+        evidence = {
+            **field_evidence(list(pages), verdict.printed, today),
+            "corrected": dict(verdict.corrected),
+        }
+        uploader = owner if application is None else None
+        if not self._record(ids, verdict, evidence, uploader):
             return NOT_CHECKED
-        if verdict.outcome == "good":
+        if verdict.outcome == "good" and application is not None:
             self._unblock(application)
         logger.info(
             "passport checked outcome=%s problem=%s mrz_checked=%s",
@@ -106,11 +142,16 @@ class PassportChecker:
         extension = key.rsplit(".", 1)[-1]
         return ReadableFile(_KIND_BY_EXTENSION[extension], self._files.download(key))
 
-    def _record(self, ids: list[UUID], verdict: Verdict) -> bool:
+    def _record(
+        self,
+        ids: list[UUID],
+        verdict: Verdict,
+        evidence: dict[str, object],
+        uploader: str | None,
+    ) -> bool:
+        result = self._result(verdict, ids, evidence, uploader)
         try:
-            self._documents.record_check(
-                ids, STATUS[verdict.outcome], self._result(verdict, ids)
-            )
+            self._documents.record_check(ids, STATUS[verdict.outcome], result)
         except Exception as exc:  # noqa: BLE001 - files are safe; staff check by hand
             logger.error("passport result not saved reason=%s", type(exc).__name__)
             return False
@@ -125,9 +166,15 @@ class PassportChecker:
         except Exception as exc:  # noqa: BLE001 - the result is saved; staff can update
             logger.error("case not updated after check reason=%s", type(exc).__name__)
 
-    def _result(self, verdict: Verdict, ids: Sequence[UUID]) -> dict[str, object]:
+    def _result(
+        self,
+        verdict: Verdict,
+        ids: Sequence[UUID],
+        evidence: dict[str, object],
+        uploader: str | None,
+    ) -> dict[str, object]:
         printed = verdict.printed
-        return {
+        result: dict[str, object] = {
             "version": 1,
             # Pages checked together share one id, so staff counts see one check.
             "check_id": str(ids[-1]),
@@ -143,9 +190,13 @@ class PassportChecker:
                 "date_of_birth": _iso(printed.date_of_birth),
                 "expiry_date": _iso(printed.expiry_date),
             },
+            "evidence": evidence,
             "model": self._model_id,
             "checked_at": datetime.now(UTC).isoformat(),
         }
+        if uploader:
+            result["uploader_name"] = uploader
+        return result
 
 
 def _uuid(front: tuple[str, tuple[str, ...]] | None) -> UUID | None:

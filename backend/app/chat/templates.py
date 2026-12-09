@@ -586,18 +586,35 @@ def _sorry_start(first_name: str | None) -> str:
     return f"Sorry, {first_name}," if first_name else "Sorry,"
 
 
-def passport_good(first_name: str | None, whose: str) -> str:
-    application = "Your" if whose == "your" else "The"
-    return (
-        f"{_thanks_sentence(first_name)} I've checked {whose} passport and it's all in order ✓ "
-        f"{application} application can now move ahead."
+def passport_good(
+    first_name: str | None, whose: str, *, has_application: bool = True
+) -> str:
+    checked = (
+        f"{_thanks_sentence(first_name)} I've checked {whose} passport and it's all "
+        "in order ✓"
     )
+    if not has_application:
+        return checked
+    application = "Your" if whose == "your" else "The"
+    return f"{checked} {application} application can now move ahead."
+
+
+def walk_in_upload_offer(first_name: str | None) -> str:
+    """A name but no application reference: they can still have a passport checked."""
+    return (
+        f"{_thanks(first_name)}You can upload your passport here and I'll check it "
+        "straight away. If you have a BVS application reference, type it instead and "
+        f"I'll add the passport to your application. {upload_rules('passport')}"
+    )
+
+
+WALK_IN_FOLLOW_UP = "It's saved for our team to look at."
 
 
 def passport_under_review(first_name: str | None, whose: str) -> str:
     return (
-        f"{_thanks_sentence(first_name)} I've received {whose} passport. Our team will review "
-        "it and get back to you."
+        f"{_thanks_sentence(first_name)} I've received {whose} passport. "
+        "Our team will review it and get back to you."
     )
 
 
@@ -632,22 +649,37 @@ def passport_wrong_document(first_name: str | None, is_back_page: bool) -> str:
     )
 
 
+def _saved(has_follow_up: bool) -> str:
+    if has_follow_up:
+        return "saved it securely. Our team will check it and get back to you."
+    return f"saved it securely. {WALK_IN_FOLLOW_UP}"
+
+
 def back_page_received(
-    first_name: str | None, whose: str, document: DocumentKind
+    first_name: str | None,
+    whose: str,
+    document: DocumentKind,
+    *,
+    has_follow_up: bool = True,
 ) -> str:
     thanks = f"Thanks, {first_name}." if first_name else "Thanks."
     return (
         f"{thanks} I've received the back page of {whose} {DOCUMENT_LABELS[document]} "
-        "and saved it securely. Our team will check it and get back to you."
+        f"and {_saved(has_follow_up)}"
     )
 
 
 def upload_received(
-    first_name: str | None, whose: str, document: DocumentKind, files: int
+    first_name: str | None,
+    whose: str,
+    document: DocumentKind,
+    files: int,
+    *,
+    has_follow_up: bool = True,
 ) -> str:
     thanks = f"Thanks, {first_name}." if first_name else "Thanks."
     count = f"{files} file{'s' if files != 1 else ''}"
     return (
         f"{thanks} I've received {whose} {DOCUMENT_LABELS[document]} ({count}) and "
-        "saved it securely. Our team will check it and get back to you."
+        f"{_saved(has_follow_up)}"
     )

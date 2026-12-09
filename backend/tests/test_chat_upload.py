@@ -83,7 +83,7 @@ def test_upload_wish_before_identifying_is_offered_after_verifying() -> None:
     assert asked.outcome == "ask_for_name" and asked.memory.pending == "upload"
     assert asked.reply.startswith("Sure. So I attach it to the right application,")
     assert asked.memory.upload_document == "passport"
-    assert name.outcome == "ask_for_reference"
+    assert name.outcome == "walk_in_upload_offer"  # button now, a reference still works
     assert offer.outcome == "upload_offer"
     assert offer.actions == (RequestUploadAction(ref="BVS-10102", document="passport"),)
     assert offer.memory.pending is None and offer.memory.upload_document is None

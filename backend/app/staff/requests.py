@@ -42,6 +42,7 @@ _BY_OUTCOME = {
     "missing_documents": MISSING,
     "ask_document": UPLOAD,
     "upload_offer": UPLOAD,
+    "walk_in_upload_offer": UPLOAD,
     "upload_received": UPLOAD,
     "upload_rejected": UPLOAD,
     "passport_good": UPLOAD,

@@ -3,9 +3,27 @@
 
 export interface PassportReading {
   fullName: string | null
-  passportNumber: string | null // masked by the server, e.g. P1•••78
+  passportNumber: string | null
   nationality: string | null
+  dateOfBirth: string | null
   expiryDate: string | null
+}
+
+export type FieldName = 'full_name' | 'passport_number' | 'nationality' | 'date_of_birth' | 'expiry_date'
+
+/** How far to trust each field: our check against the machine-readable lines, and the AI's own guess. */
+export interface ReadingEvidence {
+  mrz: 'passed' | 'unverified' | 'failed' | 'not_found'
+  fields: Partial<Record<FieldName, 'match' | 'differ' | 'not_checked'>>
+  // Proven by a check digit; missing in checks made before this was recorded.
+  verified?: Partial<Record<FieldName, boolean>>
+  // What the code lines say per field; missing in older checks.
+  mrz_values?: Partial<Record<FieldName, string>>
+  // Page readings replaced by a proven code-line value: field -> what the AI read.
+  corrected?: Partial<Record<FieldName, string>>
+  // A check digit was there but ruled the value out; missing in older checks.
+  check_failed?: Partial<Record<FieldName, boolean>>
+  confidence: Partial<Record<FieldName, 'high' | 'medium' | 'low'>>
 }
 
 export type UploadStatus = 'good' | 'problem' | 'expired' | 'unreadable' | 'received' | 'incomplete'
@@ -15,7 +33,9 @@ export interface StaffDocument {
   document: string
   customer: string | null
   ref: string | null
+  walkIn: boolean
   files: number
+  images: string[]
   receivedAt: string
   status: UploadStatus
   statusLabel: string
@@ -23,6 +43,7 @@ export interface StaffDocument {
   reason: string
   nextStep: string
   read: PassportReading | null
+  evidence: ReadingEvidence | null
   checkId: string | null
   checkedBy: string | null
   ticket: string | null
@@ -60,6 +81,8 @@ function isStaffDocument(value: unknown): value is StaffDocument {
     typeof value.reason === 'string' &&
     typeof value.nextStep === 'string' &&
     (value.read === null || isObject(value.read)) &&
+    (value.evidence === null || isObject(value.evidence)) &&
+    Array.isArray(value.images) &&
     (value.ticket === null || typeof value.ticket === 'string')
   )
 }

@@ -3,7 +3,7 @@ import { NavLink, Outlet } from 'react-router'
 import { useCase } from '../store/caseContext'
 import { StaffDocumentsProvider } from '../store/StaffDocumentsProvider'
 import { useStaffDocuments } from '../store/staffDocumentsContext'
-import { needsAction } from '../store/selectors'
+import { needsAction, newDocumentCount } from '../store/selectors'
 import { useNow } from '../store/useToday'
 import { Icon, type IconName } from '../ui/Icon'
 
@@ -26,6 +26,7 @@ function StaffConsole() {
   const { state, dispatch } = useCase()
   const now = useNow()
   const { data: documents } = useStaffDocuments()
+  const newDocuments = newDocumentCount(state)
   const counts: Record<string, number> = useMemo(
     () => ({ tickets: state.tickets.filter(needsAction).length, documents: documents?.filter((d) => d.needsPerson).length ?? 0 }),
     [state.tickets, documents],
@@ -48,6 +49,7 @@ function StaffConsole() {
           <NavLink key={link.to} to={link.to}>
             <Icon name={link.icon} />
             <span>{link.label}</span>
+            {link.to === 'documents' && newDocuments > 0 && <span className="badge">{newDocuments} new</span>}
             {counts[link.to] > 0 && <span className="count">{counts[link.to]}</span>}
           </NavLink>
         ))}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { sampleState } from '../testing/sampleState'
 import { caseReducer } from './caseReducer'
-import { filterTickets, findTicket, isOverdue, needsAction, TICKET_TABS, unseenCount } from './selectors'
+import { filterTickets, findTicket, isOverdue, needsAction, newDocumentCount, TICKET_TABS, unseenCount } from './selectors'
 
 describe('findTicket', () => {
   it('returns the ticket together with its customer application', () => {
@@ -71,5 +71,13 @@ describe('unseenCount', () => {
 
     expect(unseenCount(logged)).toBe(1)
     expect(unseenCount(caseReducer(logged, { type: 'eventsSeen' }))).toBe(0)
+  })
+})
+
+describe('newDocumentCount', () => {
+  it('counts uploads staff have not looked at, and copes with older saved state', () => {
+    const state = caseReducer(sampleState(), { type: 'documentUploaded', id: 'd1' })
+    expect(newDocumentCount(state)).toBe(1)
+    expect(newDocumentCount({ ...state, newDocuments: undefined })).toBe(0)
   })
 })

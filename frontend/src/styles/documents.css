@@ -361,3 +361,55 @@
   margin: 0;
   font-weight: 600;
 }
+
+.upload-facts .badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.upload-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.upload-images img {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.demo-banner {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--warn-bg);
+}
+
+.upload-facts .mrz-says {
+  margin: 2px 0 0;
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.upload-facts .mrz-fixed {
+  margin: 2px 0 0;
+  color: var(--warn);
+  font-weight: 600;
+}
+
+/* Field badges are sentences: let them wrap instead of being cut off. */
+.upload-facts .badges .pill {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  max-width: 100%;
+  height: auto;
+  line-height: 1.3;
+}

@@ -73,9 +73,14 @@ class DocumentIntake:
         self._new_id = new_id
 
     def receive(
-        self, ref: str, document: DocumentKind, files: Sequence[IncomingFile]
+        self,
+        ref: str | None,
+        document: DocumentKind,
+        files: Sequence[IncomingFile],
+        uploader_name: str | None = None,
     ) -> UploadOutcome:
-        outcome = self._receive(ref, document, files)
+        """ref None: a passport check without an application, under the given name."""
+        outcome = self._receive(ref, document, files, uploader_name)
         if isinstance(outcome, Received):
             label = "received"
         elif isinstance(outcome, Rejected):
@@ -86,7 +91,11 @@ class DocumentIntake:
         return outcome
 
     def _receive(
-        self, ref: str, document: DocumentKind, files: Sequence[IncomingFile]
+        self,
+        ref: str | None,
+        document: DocumentKind,
+        files: Sequence[IncomingFile],
+        uploader_name: str | None,
     ) -> UploadOutcome:
         checked = check_upload(files)
         if isinstance(checked, Rejection):
@@ -94,7 +103,7 @@ class DocumentIntake:
             return Rejected(checked)
         upload_id = self._new_id()
         labels = {
-            "application-ref": ref,
+            "application-ref": ref or "none",
             "document": document,
             "upload-id": upload_id.hex,
         }
@@ -107,7 +116,12 @@ class DocumentIntake:
             self._remove(stored)  # no half-saved upload: the customer sends it again
             return NotSaved()
         upload = DocumentUpload(
-            upload_id, ref, document, upload_folder(upload_id), tuple(stored)
+            upload_id,
+            ref,
+            document,
+            upload_folder(upload_id),
+            tuple(stored),
+            uploader_name=uploader_name,
         )
         if not self._record(upload):
             # Staff can't see it without a row, so don't promise a check. The labelled

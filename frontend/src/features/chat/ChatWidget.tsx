@@ -6,6 +6,7 @@ import { Icon } from '../../ui/Icon'
 import { CaseStrip } from './CaseStrip'
 import { MessageList } from './MessageList'
 import { UploadInput } from './UploadInput'
+import { withStaffLink } from './staffLink'
 import { useChat } from './useChat'
 
 /** Matches the breakpoint in chat.css where the chat fills the screen. */
@@ -14,14 +15,14 @@ const FULL_SCREEN = '(max-width: 720px)'
 const STARTER_CHIPS: Chip[] = [SAMPLE_CHIPS.aisha, SAMPLE_CHIPS.status, SAMPLE_CHIPS.reschedule, SAMPLE_CHIPS.fees]
 
 export function ChatWidget({ onClose }: { onClose: () => void }) {
-  const { chat, ticket, send, upload, uploadFiles, markRead, sendingText, isChecking } = useChat()
+  const { chat, ticket, send, upload, uploadFiles, markRead, sendingText, isChecking, uploadedId } = useChat()
   const isSending = sendingText !== null
   const [draft, setDraft] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const filePicker = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
-  const chips = chat.messages.length === 0 ? STARTER_CHIPS : chat.chips
+  const chips = chat.messages.length === 0 ? STARTER_CHIPS : withStaffLink(chat.chips, uploadedId)
 
   // On a phone the chat covers the page, so it is modal: Tab stays inside it.
   // On a wide screen it sits beside the page, which stays usable.

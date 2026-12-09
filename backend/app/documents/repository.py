@@ -33,11 +33,13 @@ class StoredFile:
 @dataclass(frozen=True)
 class DocumentUpload:
     id: UUID
-    application_ref: str
+    application_ref: str | None
     document: DocumentKind
     folder: str
     files: tuple[StoredFile, ...]
     status: UploadStatus = "received"
+    # A passport check without an application: the name they gave (shown to staff).
+    uploader_name: str | None = None
 
 
 class DocumentRepository(Protocol):
@@ -74,8 +76,10 @@ class InMemoryDocumentRepository:
 
 INSERT = text(
     """
-    INSERT INTO documents (id, application_ref, type, s3_key, files, check_status)
-    VALUES (:id, :application_ref, :type, :s3_key, CAST(:files AS jsonb), :status)
+    INSERT INTO documents
+        (id, application_ref, type, s3_key, files, check_status, extracted_fields)
+    VALUES (:id, :application_ref, :type, :s3_key, CAST(:files AS jsonb), :status,
+            CAST(:extracted AS jsonb))
     """
 )
 
@@ -107,6 +111,7 @@ class PostgresDocumentRepository:
                     "s3_key": upload.folder,
                     "files": json.dumps([asdict(file) for file in upload.files]),
                     "status": upload.status,
+                    "extracted": json.dumps(_initial(upload)),
                 },
             )
 
@@ -124,3 +129,8 @@ class PostgresDocumentRepository:
             connection.execute(
                 LINK_TICKET, {"ids": list(ids), "ticket_id": UUID(ticket_id)}
             )
+
+
+def _initial(upload: DocumentUpload) -> dict[str, object]:
+    """Before any check: who sent it when there's no application to say so."""
+    return {"uploader_name": upload.uploader_name} if upload.uploader_name else {}

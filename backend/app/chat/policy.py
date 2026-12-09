@@ -367,6 +367,8 @@ def _request_identity(
 ) -> PolicyResult:
     turn = replace(turn, memory=replace(turn.memory, pending=pending))
     has_name = turn.memory.name is not None
+    if pending == "upload" and has_name and _can_check_without_case(turn.memory):
+        return _walk_in_offer(turn)
     if turn.memory.no_reference:
         if turn.memory.escalation is not None:
             return _escalate("", turn, "case-lookup", None)  # already with the team
@@ -404,6 +406,29 @@ def _request_identity(
         ),
         {"prompt": "application reference" if has_name else "full name"},
         (templates.AISHA,),
+    )
+
+
+def _can_check_without_case(memory: SessionMemory) -> bool:
+    """Anyone may have a passport checked: their own name, no reference typed."""
+    return (
+        memory.asking_for is None
+        and memory.candidate_ref is None
+        and memory.upload_document in (None, "passport")
+    )
+
+
+def _walk_in_offer(turn: Turn) -> PolicyResult:
+    """A passport check without an application, against the name they gave. A
+    reference typed next still moves the upload onto their case (pending stays)."""
+    offer = UploadOffer("", "passport", walk_in_name=turn.memory.name)
+    memory = replace(turn.memory, upload_offer=offer, upload_failures=())
+    return replace(turn, memory=memory).answer(
+        "walk_in_upload_offer",
+        templates.walk_in_upload_offer(turn.memory.name),
+        {"document": "passport", "prompt": "application reference"},
+        (),
+        (RequestUploadAction(ref="", document="passport"),),
     )
 
 

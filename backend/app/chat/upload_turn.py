@@ -12,7 +12,7 @@ from app.chat import templates, third_party
 from app.chat.document_request import DOCUMENT_LABELS
 from app.chat.policy import escalate_upload_failure, flag_document
 from app.chat.policy_result import PolicyResult, Turn
-from app.chat.schemas import RequestUploadAction, Understood
+from app.chat.schemas import EscalateAction, RequestUploadAction, Understood
 from app.chat.session_store import FrontPage, SessionMemory, UploadOffer
 from app.chat.third_party import speaker_first_name
 from app.chat.understanding import INTENT_LABELS
@@ -32,6 +32,9 @@ def remember_offer(result: PolicyResult) -> PolicyResult:
         last = offers[-1]
         offer = UploadOffer(last.ref, last.document, last.page == "back")
         previous = memory.upload_offer
+        if previous is not None and previous.walk_in_name and not last.ref:
+            # A check without an application: the button can't carry the name.
+            offer = replace(previous, document=last.document)
         if offer != previous:
             # Failed tries count for one case and document, even across a reopened offer.
             is_new = previous is not None and (previous.ref, previous.document) != (
@@ -40,15 +43,22 @@ def remember_offer(result: PolicyResult) -> PolicyResult:
             )
             failures = () if is_new else memory.upload_failures
             memory = replace(memory, upload_offer=offer, upload_failures=failures)
-    elif memory.upload_offer and memory.upload_offer.ref != memory.ref:
+    elif memory.upload_offer and not _belongs(memory.upload_offer, memory):
         memory = replace(memory, upload_offer=None, upload_failures=())
     return result if memory is result.memory else replace(result, memory=memory)
 
 
 def open_offer(memory: SessionMemory) -> UploadOffer | None:
-    """The offer, only while it still belongs to the case this chat is verified for."""
+    """The offer, only while it still belongs to the case this chat is verified for
+    (or, for a check without an application, while the chat has no case)."""
     offer = memory.upload_offer
-    return offer if offer and offer.ref == memory.ref else None
+    return offer if offer and _belongs(offer, memory) else None
+
+
+def _belongs(offer: UploadOffer, memory: SessionMemory) -> bool:
+    if offer.walk_in_name:
+        return memory.ref is None  # a verified case takes over
+    return offer.ref == memory.ref
 
 
 def customer_line(file_count: int) -> str:
@@ -73,7 +83,9 @@ def after_upload(
             # A verdict here means our check failed: received, but strikes stay.
             keeps_strikes = verdict is not None
             result = _received(turn, offer, outcome, application, facts, keeps_strikes)
-            return _flag_failed_check(result, application) if keeps_strikes else result
+            if keeps_strikes:
+                return _flag_failed_check(result, offer, application)
+            return result
         case NotSaved():
             return turn.answer(
                 "upload_rejected", templates.UPLOAD_NOT_SAVED, facts, (), button
@@ -94,15 +106,16 @@ def after_upload(
 
 
 def _flag_failed_check(
-    result: PolicyResult, application: Application | None
+    result: PolicyResult, offer: UploadOffer, application: Application | None
 ) -> PolicyResult:
     """Our check failed, so a person must look. A chat that already has a ticket gets a
     note on it instead (added by the service), so its route is never changed."""
     if result.memory.escalation is not None:
         return result
     turn = Turn(result.understood, result.memory)
-    action, flagged = flag_document(turn, application, "check_failed")
-    return replace(result, memory=flagged, actions=(action, *result.actions))
+    actions, flagged = _flag(turn, application, "check_failed")
+    result = replace(result, memory=flagged, actions=(*actions, *result.actions))
+    return _ask_for_walk_in_contact(result, offer)
 
 
 def _button(offer: UploadOffer) -> RequestUploadAction:
@@ -143,11 +156,23 @@ def _received(
     )
     first_name = speaker_first_name(done)
     whose = _whose(done, application)
+    has_follow_up = (
+        not offer.walk_in_name or keeps_strikes or memory.escalation is not None
+    )
     if offer.is_back_page:
-        reply = templates.back_page_received(first_name, whose, outcome.document)
+        reply = templates.back_page_received(
+            first_name,
+            whose,
+            outcome.document,
+            has_follow_up=has_follow_up,
+        )
     else:
         reply = templates.upload_received(
-            first_name, whose, outcome.document, outcome.file_count
+            first_name,
+            whose,
+            outcome.document,
+            outcome.file_count,
+            has_follow_up=has_follow_up,
         )
     if back_offer is None:
         return replace(turn, memory=done).answer("upload_received", reply, facts)
@@ -176,34 +201,37 @@ def _checked(
     match verdict.outcome:
         case "good":
             done = replace(kept, upload_offer=None, upload_failures=())
-            return replace(turn, memory=done).answer(
-                "passport_good", templates.passport_good(first, whose), facts
+            good = templates.passport_good(
+                first, whose, has_application=not offer.walk_in_name
             )
+            return replace(turn, memory=done).answer("passport_good", good, facts)
         case "problem":
-            action, flagged = flag_document(
+            actions, flagged = _flag(
                 replace(turn, memory=kept), application, verdict.problem or ""
             )
             done = replace(flagged, upload_offer=None, upload_failures=())
-            return replace(turn, memory=done).answer(
+            result = replace(turn, memory=done).answer(
                 "passport_review",
                 templates.passport_under_review(first, whose),
                 facts,
                 (),
-                (action,),
+                actions,
             )
+            return _ask_for_walk_in_contact(result, offer)
         case "expiring":
-            action, flagged = flag_document(turn, application, "expiring")
-            renewed = UploadOffer(offer.ref, offer.document)
+            actions, flagged = _flag(turn, application, "expiring")
+            renewed = replace(offer, is_back_page=False, front=None)
             done = replace(flagged, upload_offer=renewed, upload_failures=())
-            return replace(turn, memory=done).answer(
+            result = replace(turn, memory=done).answer(
                 "passport_expiring",
                 templates.passport_expiring(first),
                 facts,
                 (),
-                (action, _button(renewed)),
+                (*actions, _button(renewed)),
             )
+            return _ask_for_walk_in_contact(result, offer)
         case "needs_back_page":
-            back = UploadOffer(offer.ref, offer.document, True, _front_page(received))
+            back = replace(offer, is_back_page=True, front=_front_page(received))
             # Not "received" yet: until the back page arrives the passport is missing.
             waiting = replace(memory, upload_offer=back)
             return replace(turn, memory=waiting).answer(
@@ -223,8 +251,23 @@ def _retry(
     application: Application | None,
     facts: dict[str, str],
 ) -> PolicyResult:
-    """Unreadable or not a passport: try again; 3 failed tries reach a person."""
+    """Offer a retry and route failed uploads to the Front desk."""
     first = speaker_first_name(turn.memory)
+    if offer.walk_in_name and verdict.outcome == "unreadable":
+        retry = replace(offer, is_back_page=False, front=None)
+        reviewed = turn.memory.escalation is not None
+        actions, memory = (
+            ((), turn.memory) if reviewed else _flag(turn, application, "unreadable")
+        )
+        waiting = replace(turn, memory=replace(memory, upload_offer=retry))
+        result = waiting.answer(
+            "passport_retry",
+            templates.passport_unreadable(first),
+            facts,
+            (),
+            (*actions, _button(retry)),
+        )
+        return result if reviewed else _ask_for_walk_in_contact(result, offer)
     failures = (*turn.memory.upload_failures, verdict.outcome)
     if len(failures) >= MAX_FAILED_UPLOADS:
         still = f"{_sorry(first)} I still couldn't read a passport page there."
@@ -236,6 +279,14 @@ def _retry(
     )
     tried = replace(turn, memory=replace(turn.memory, upload_failures=failures))
     return tried.answer("passport_retry", ask, facts, (), (_button(offer),))
+
+
+def _flag(
+    turn: Turn, application: Application | None, check: str
+) -> tuple[tuple[EscalateAction, ...], SessionMemory]:
+    """A ticket for the team that can review the passport."""
+    action, flagged = flag_document(turn, application, check)
+    return (action,), flagged
 
 
 def _front_page(received: Received) -> FrontPage | None:
@@ -277,4 +328,17 @@ def _hand_to_front_desk(
     )
     reset = replace(turn, memory=replace(turn.memory, upload_failures=()))
     result = escalate_upload_failure(reset, application, why)
-    return replace(result, reply=f"{problem} {result.reply}")
+    result = replace(result, reply=f"{problem} {result.reply}")
+    return _ask_for_walk_in_contact(result, offer) if result.actions else result
+
+
+def _ask_for_walk_in_contact(result: PolicyResult, offer: UploadOffer) -> PolicyResult:
+    if not offer.walk_in_name:
+        return result
+    return replace(
+        result,
+        memory=replace(
+            result.memory, name=offer.walk_in_name, awaiting_contact_email=True
+        ),
+        footer=templates.ASK_CONTACT_EMAIL,
+    )

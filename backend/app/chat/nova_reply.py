@@ -49,6 +49,7 @@ FIXED_OUTCOMES = frozenset(
         "person_details",
         # "How does this work?": the explanation must reach the customer as written.
         "new_enquiry_explained",
+        "walk_in_upload_offer",
         "ask_for_surname",
         "ask_for_other",
         # Document replies sit beside upload buttons and must be exact: live Nova

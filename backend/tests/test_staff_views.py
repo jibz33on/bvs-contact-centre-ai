@@ -19,7 +19,7 @@ from app.staff.dashboard import (
     staff_dashboard,
     window,
 )
-from app.staff.documents import DocumentRow, mask_number, staff_list, view
+from app.staff.documents import DocumentRow, StoredImage, staff_list, view
 
 TODAY = date(2026, 12, 5)
 READ = {
@@ -28,6 +28,11 @@ READ = {
     "notes": ["Name differs from the case"],
     "check_id": "front-1",
     "model": "nova-test",
+    "evidence": {
+        "mrz": "passed",
+        "fields": {"full_name": "differ", "passport_number": "match"},
+        "confidence": {"full_name": "high", "passport_number": "medium"},
+    },
     "fields": {
         "full_name": "AISHA KHAN",
         "passport_number": "P12345678",
@@ -57,23 +62,43 @@ def row(status: str = "problem", hour: int = 10, **changes) -> DocumentRow:
 # --- Documents ---
 
 
-def test_passport_numbers_are_masked_at_both_ends():
-    assert mask_number("P12345678") == "P1•••78"
-    assert mask_number("1234") == "•••"
-    assert mask_number(None) is None
-
-
-def test_a_document_view_never_carries_the_birth_date_or_storage_details():
+def test_a_document_view_shows_every_extracted_field_in_full():
     shown = view(row())
-    text = repr(shown)
-    assert "1990-01-02" not in text and "P12345678" not in text
-    assert "s3" not in text.lower() and "key" not in text.lower()
     assert shown["read"] == {
         "fullName": "AISHA KHAN",
-        "passportNumber": "P1•••78",
+        "passportNumber": "P12345678",
         "nationality": "Utopian",
+        "dateOfBirth": "1990-01-02",
         "expiryDate": "2031-03-04",
     }
+
+
+def test_a_document_view_carries_both_kinds_of_confidence():
+    evidence = view(row())["evidence"]
+    assert evidence["mrz"] == "passed"
+    assert evidence["fields"]["full_name"] == "differ"
+    assert evidence["confidence"]["passport_number"] == "medium"
+
+
+def test_an_older_check_without_evidence_shows_none():
+    result = {k: v for k, v in READ.items() if k != "evidence"}
+    assert view(row(result=result))["evidence"] is None
+
+
+def test_images_are_links_by_position_never_storage_keys():
+    shown = view(row(files=2))
+    assert shown["images"] == [
+        "/api/staff/documents/problem-10/files/0",
+        "/api/staff/documents/problem-10/files/1",
+    ]
+    assert "s3" not in repr(shown).lower() and "key" not in repr(shown).lower()
+
+
+def test_a_walk_in_upload_shows_the_name_they_gave_and_no_case():
+    shown = view(row(application_ref=None, customer="John Doe", ticket_number=None))
+    assert shown["walkIn"] and shown["ref"] is None
+    assert shown["customer"] == "John Doe"
+    assert not view(row())["walkIn"]
 
 
 def test_a_problem_shows_why_and_the_suggested_next_step_and_its_ticket():
@@ -203,16 +228,62 @@ def client():
     app.dependency_overrides.clear()
 
 
-def test_the_documents_api_lists_masked_rows(client):
-    class Rows:
-        def list(self):
-            return [row()]
+class Rows:
+    def list(self):
+        return [row()]
 
+    def image(self, document_id, index):
+        if document_id == "11111111-1111-1111-1111-111111111111" and index == 0:
+            return StoredImage("uploads/abc/0.png", "png")
+        return None
+
+
+class Storage:
+    def __init__(self, broken=False):
+        self.broken = broken
+
+    def download(self, key):
+        if self.broken:
+            raise RuntimeError("bucket=secret")
+        return b"\x89PNG-bytes-for-" + key.encode()
+
+
+IMAGE = "/api/staff/documents/11111111-1111-1111-1111-111111111111/files/0"
+
+
+def test_the_documents_api_lists_full_rows(client):
     app.dependency_overrides[staff.get_staff_documents] = Rows
     response = client.get("/api/staff/documents")
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
-    assert response.json()[0]["read"]["passportNumber"] == "P1•••78"
+    assert response.json()[0]["read"]["passportNumber"] == "P12345678"
+
+
+def test_the_image_api_streams_the_stored_file(client):
+    app.dependency_overrides[staff.get_staff_documents] = Rows
+    app.dependency_overrides[staff.get_storage] = Storage
+    response = client.get(IMAGE)
+    assert response.status_code == 200
+    assert response.content == b"\x89PNG-bytes-for-uploads/abc/0.png"
+    assert response.headers["content-type"] == "image/png"
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
+
+
+def test_the_image_api_404s_for_unknown_ids_and_positions(client):
+    app.dependency_overrides[staff.get_staff_documents] = Rows
+    app.dependency_overrides[staff.get_storage] = Storage
+    assert client.get(IMAGE.replace("/0", "/5")).status_code == 404
+    assert client.get("/api/staff/documents/not-a-uuid/files/0").status_code == 404
+    other = IMAGE.replace("1111-1111-1111-111111111111", "2222-2222-2222-222222222222")
+    assert client.get(other).status_code == 404
+
+
+def test_the_image_api_hides_storage_errors(client):
+    app.dependency_overrides[staff.get_staff_documents] = Rows
+    app.dependency_overrides[staff.get_storage] = lambda: Storage(broken=True)
+    response = client.get(IMAGE)
+    assert response.status_code == 503 and "secret" not in response.text
 
 
 def test_the_dashboard_api_accepts_only_7_or_30_days(client):
@@ -231,3 +302,20 @@ def test_database_errors_become_fixed_messages(client):
     for path in ("/api/staff/documents", "/api/staff/dashboard"):
         response = client.get(path)
         assert response.status_code == 503 and "secret" not in response.text
+
+
+def test_unreadable_photo_shows_which_details_need_a_clearer_photo():
+    shown = view(
+        row(
+            status="unreadable",
+            result={
+                "outcome": "unreadable",
+                "notes": ["Not readable: date of birth", "Not readable: expiry date"],
+            },
+        )
+    )
+
+    assert (
+        shown["reason"] == "Some details couldn't be read: date of birth, expiry date."
+    )
+    assert shown["nextStep"] == "The customer was asked for a clearer photo."

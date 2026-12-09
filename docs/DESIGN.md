@@ -44,7 +44,9 @@ For the demo, every customer email goes to one demo inbox so it can be checked.
 
 ## Documents
 
-- Uploads are for **existing customers only**: every file must belong to a case.
+- **Anyone can upload a passport.** The chat asks for a full name, then shows the upload
+  button. A customer who also gives their reference has it added to their case; anyone else
+  is checked against the name they typed, and never gets a ticket.
 - Up to 4 files, 4 pages in total, 10 MB each, PDF, PNG or JPEG. The file's contents are
   checked, not just its name.
 - **Passports are checked automatically.** Nova Pro reads the printed fields and the two
@@ -55,6 +57,9 @@ For the demo, every customer email goes to one demo inbox so it can be checked.
   - at least 6 months of validity left
 - Results: **Good** (the case stops waiting), **Expired or expiring**, **Needs a person**,
   **Unreadable** (customer asked for a clearer photo) or **Not a passport**.
+- Staff see the image next to every field read, each with two labels: whether it matches
+  the machine-readable lines (checked by code; "unverified" when their check digits fail)
+  and the AI's own estimate (high, medium, low).
 - Visa copies and Emirates IDs are saved for staff but not checked automatically yet.
 - The checks catch mistakes; they do not prove a document is genuine.
 
@@ -86,8 +91,8 @@ For the demo, every customer email goes to one demo inbox so it can be checked.
 
 ## Kept simple for the demo
 
-- **No staff login.** Anyone can open the staff console, so it hides passport images, photos
-  and dates of birth, and shows passport numbers only partly (for example `P1•••67`).
+- **No staff login.** Anyone can open the staff console, and it shows uploaded images and
+  every field read in full, so the demo must only be used with sample or specimen passports.
 - **Chat only.** No voice calls or live email yet; the dashboard counts chats.
 - **No outside tools** such as Slack or a calendar.
 - A reset command clears demo activity and restores the demo customers
@@ -95,7 +100,7 @@ For the demo, every customer email goes to one demo inbox so it can be checked.
 
 ## Next steps for production
 
-- Staff sign-in with roles, so staff can see full documents
+- Staff sign-in with roles, so only staff can see documents
 - Voice (for example Amazon Connect), email and WhatsApp into the same flow
 - Automatic checks for visas and Emirates IDs
 - A knowledge base search (RAG) for a large library of answers

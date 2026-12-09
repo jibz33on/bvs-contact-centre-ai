@@ -1,16 +1,31 @@
 """The staff queries against a real PostgreSQL, enabled only for the disposable test database."""
 
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
 
-from app.staff.dashboard import EXPIRED, NAME, PostgresDashboardSource, build, window
+from app.documents.passport_check import PassportChecker
+from app.documents.repository import PostgresDocumentRepository
+from app.documents.service import DocumentIntake
+from app.staff.dashboard import (
+    EXPIRED,
+    LOCAL,
+    NAME,
+    UNREADABLE,
+    PostgresDashboardSource,
+    build,
+    window,
+)
 from app.staff.documents import PostgresStaffDocuments, staff_list
 from app.staff.requests import PostgresRequestLog, RequestRecord
 from app.tickets.postgres import PostgresTicketRepository
+from tests.passport_samples import page
+from tests.test_chat_passport_check import FRONT, CheckingChat
+from tests.test_chat_walk_in_upload import EXPIRED_PAGE, JOHN
 from tests.test_tickets_postgres import SCHEMA, draft, engine  # noqa: F401 - fixture
 
 pytestmark = pytest.mark.integration
@@ -65,8 +80,6 @@ def test_dashboard_counts_requests_tickets_and_one_rejection_per_check(clean):
     escalated = str(uuid4())
     log.record(RequestRecord(str(uuid4()), "Application status", 200, NOON))
     log.record(RequestRecord(escalated, "Complaint", 400, NOON))
-    from dataclasses import replace
-
     ticket = tickets.save(replace(draft(), session_id=escalated))
     with clean.begin() as connection:
         connection.execute(
@@ -117,10 +130,30 @@ def test_documents_list_joins_the_customer_and_ticket_number(clean):
         )
     (shown,) = staff_list(PostgresStaffDocuments(lambda: clean).list())
     assert shown["ticket"] == ticket.number
-    assert shown["read"]["passportNumber"] == "P1•••78"
-    assert "1990-01-01" not in repr(shown)
+    assert shown["read"]["passportNumber"] == "P12345678"
+    assert shown["read"]["dateOfBirth"] == "1990-01-01"
     if ref:
         assert shown["customer"]
+
+
+def test_a_walk_in_upload_shows_the_name_they_gave(clean):
+    with clean.begin() as connection:
+        upload_id = _document(
+            connection, status="good", result={"uploader_name": "John Doe"}
+        )
+    (shown,) = staff_list(PostgresStaffDocuments(lambda: clean).list())
+    assert shown["customer"] == "John Doe" and shown["walkIn"]
+    assert shown["images"] == [f"/api/staff/documents/{upload_id}/files/0"]
+
+
+def test_an_image_is_found_by_upload_and_position_only(clean):
+    with clean.begin() as connection:
+        upload_id = _document(connection, status="good", result={})
+    documents = PostgresStaffDocuments(lambda: clean)
+    assert documents.image(str(upload_id), 0).key == "k"
+    assert documents.image(str(upload_id), 1) is None
+    assert documents.image(str(uuid4()), 0) is None
+    assert documents.image("not-a-uuid", 0) is None
 
 
 def test_paired_rejection_uses_check_day_across_dubai_midnight(clean):
@@ -159,3 +192,51 @@ def test_documents_list_includes_older_uploads_needing_review(clean):
     shown = staff_list(PostgresStaffDocuments(lambda: clean).list())
     assert len(shown) == 200  # bounded: every refresh reads at most 200 rows
     assert shown[0]["id"] == str(oldest)  # an old upload needing review is kept
+
+
+@pytest.mark.parametrize("first_status", ["expired", "unreadable"])
+def test_walk_in_dashboard_counts_escalation_and_passport_rejections(
+    clean, first_status
+):
+    blurry = page(replace(JOHN, expiry_date=None), lines=None)
+    first, second = (
+        (EXPIRED_PAGE, blurry) if first_status == "expired" else (blurry, EXPIRED_PAGE)
+    )
+    chat = CheckingChat((first,), (second,), (page(),))
+    chat.service._requests = PostgresRequestLog(lambda: clean)
+    chat.service._tickets = PostgresTicketRepository(lambda: clean)
+    documents = PostgresDocumentRepository(lambda: clean)
+    chat.intake = DocumentIntake(chat.storage, documents)
+    chat.checker = PassportChecker(
+        chat.reader, chat.storage, documents, chat.repository, "nova-test"
+    )
+    chat.say("I want to upload my passport", "John Doe")
+
+    first_upload = chat.upload(FRONT)
+
+    span = window(7, datetime.now(LOCAL).date())
+    source = PostgresDashboardSource(lambda: clean)
+    numbers = build(source.activity(span), 7, span)
+    assert numbers["totals"] == {"requests": 1, "resolvedByAi": 0, "escalated": 1}
+    (shown_first,) = staff_list(PostgresStaffDocuments(lambda: clean).list())
+    (front_desk_ticket,) = chat.service._tickets.list()
+    assert shown_first["status"] == first_status
+    assert (shown_first["id"], shown_first["ticket"]) == (
+        str(first_upload.document_id),
+        front_desk_ticket.number,
+    )
+    assert front_desk_ticket.team == "Front desk"
+
+    chat.upload(FRONT)
+    reply = chat.upload(FRONT)
+
+    numbers = build(source.activity(span), 7, span)
+    assert numbers["totals"] == {"requests": 1, "resolvedByAi": 0, "escalated": 1}
+    counts = numbers["rejections"]["daily"][-1]["counts"]
+    assert (counts[EXPIRED], counts[UNREADABLE], counts[NAME]) == (1, 1, 1)
+    shown = staff_list(PostgresStaffDocuments(lambda: clean).list())
+    problem = next(row for row in shown if row["status"] == "problem")
+    (ticket,) = chat.service._tickets.list()
+    assert problem["walkIn"] and problem["customer"] == "John Doe"
+    assert problem["ticket"] == ticket.number
+    assert problem["id"] == str(reply.document_id)

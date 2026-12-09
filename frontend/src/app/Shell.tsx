@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { pageKey } from './pageKey'
 import { TopBar } from './TopBar'
+import { UploadNotice } from './UploadNotice'
 
 export function Shell() {
   const page = pageKey(useLocation().pathname)
@@ -23,6 +24,7 @@ export function Shell() {
         Skip to content
       </a>
       <TopBar />
+      <UploadNotice />
       <Outlet />
       <footer className="disclaimer">
         Demo for an assessment. All customers, documents and numbers are made up.

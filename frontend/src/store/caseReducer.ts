@@ -120,6 +120,18 @@ export function caseReducer(state: CaseState, action: CaseAction): CaseState {
     case 'eventsSeen':
       return { ...state, seenEvents: state.events.length }
 
+    case 'documentUploaded': {
+      const seen = state.newDocuments ?? []
+      const newDocuments = seen.includes(action.id) ? seen : [...seen, action.id]
+      return { ...state, newDocuments, uploadNotice: action.id }
+    }
+
+    case 'uploadNoticeClosed':
+      return { ...state, uploadNotice: undefined }
+
+    case 'documentsSeen':
+      return { ...state, newDocuments: [] }
+
     case 'sharedTicketsLoaded': {
       const incoming = new Map(action.tickets.map(ticket => [ticket.id, ticket]))
       const merged = state.tickets.map(ticket => {

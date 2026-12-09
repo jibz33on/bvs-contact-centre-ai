@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from dataclasses import replace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -69,6 +69,19 @@ def test_upload_returns_the_chat_reply(
     assert "I've received your passport (2 files)" in body["reply"]
     assert body["understood"]["intent"] == "upload"
     assert len(storage.saved) == 2
+    assert UUID(body["documentId"])  # so the chat can link to it on the staff page
+
+
+def test_a_rejected_upload_has_no_document_id(
+    client: TestClient, storage: FakeStorage
+) -> None:
+    session = offered_session(client)
+
+    response = upload(client, session, ("notes.txt", b"hello", "text/plain"))
+
+    assert response.status_code == 200
+    assert response.json()["documentId"] is None
+    assert not storage.saved
 
 
 def test_upload_without_an_open_offer_is_refused(

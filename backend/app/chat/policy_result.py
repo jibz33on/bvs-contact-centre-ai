@@ -52,6 +52,7 @@ Outcome = Literal[
     "sensitive_number",
     "new_enquiry",
     "new_enquiry_explained",
+    "walk_in_upload_offer",
     "new_enquiry_declined",
     "contact_email",
     "person_details",

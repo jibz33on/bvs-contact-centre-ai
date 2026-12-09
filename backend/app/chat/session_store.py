@@ -93,6 +93,9 @@ class UploadOffer:
     # Open again after one passport photo, just for its back page.
     is_back_page: bool = False
     front: FrontPage | None = None
+    # A passport check for someone without an application (ref is ""): checked against
+    # the name they gave, never linked to a case, never a ticket.
+    walk_in_name: str | None = None
 
 
 @dataclass(frozen=True)

@@ -150,7 +150,7 @@ DOCUMENT_TRIAGE = MappingProxyType(
             "Document check",
             "High",
             "Visa team",
-            "Passport MRZ differs from the printed page → Visa team, High",
+            "Passport code differs from the printed page → Visa team, High",
             "The passport's machine-readable lines don't match its printed details.",
             "Check the passport by hand",
         ),
@@ -177,6 +177,14 @@ DOCUMENT_TRIAGE = MappingProxyType(
             "Passport expired or under 6 months → Front desk, Medium",
             "The passport has expired or expires within 6 months.",
             "Help the customer send a valid passport",
+        ),
+        "unreadable": TriageResult(
+            "Document check",
+            "Medium",
+            "Front desk",
+            "Unreadable walk-in passport → Front desk, Medium",
+            "Some details on the passport couldn't be read.",
+            "Help the customer send a clearer photo",
         ),
         "check_failed": TriageResult(
             "Document check",

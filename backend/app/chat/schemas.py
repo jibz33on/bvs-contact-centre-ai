@@ -157,3 +157,5 @@ class ChatResponse(CamelModel):
     chips: tuple[Chip, ...] = ()
     actions: tuple[ChatAction, ...] = ()
     meta: ReplyMeta
+    # Only on upload replies: the saved upload, so the chat can link to it for staff.
+    document_id: UUID | None = None

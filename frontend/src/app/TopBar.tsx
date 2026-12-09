@@ -1,13 +1,13 @@
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { useCase } from '../store/caseContext'
-import { unseenCount } from '../store/selectors'
+import { newDocumentCount, unseenCount } from '../store/selectors'
 import { Icon } from '../ui/Icon'
 
 export function TopBar() {
   const { state, dispatch } = useCase()
   const navigate = useNavigate()
   const onStaff = useLocation().pathname.startsWith('/staff')
-  const unseen = unseenCount(state)
+  const unseen = unseenCount(state) + newDocumentCount(state)
 
   function restart() {
     dispatch({ type: 'reset' })

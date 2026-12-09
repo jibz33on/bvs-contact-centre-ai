@@ -19,6 +19,8 @@ export function useChat() {
   }, [state])
   const [sendingText, setSendingText] = useState<string | null>(null)
   const [isChecking, setIsChecking] = useState(false)
+  /** The last upload this chat saved, for the 'View in staff console' button. */
+  const [uploadedId, setUploadedId] = useState<string | undefined>()
 
   /** Show the customer's line and the assistant's answer, then apply what was decided. */
   const record = useCallback(
@@ -76,8 +78,12 @@ export function useChat() {
       setIsChecking(false)
       setSendingText(null)
       record(text, turn)
+      if (!(turn instanceof DocumentUploadError) && turn.documentId) {
+        setUploadedId(turn.documentId)
+        dispatch({ type: 'documentUploaded', id: turn.documentId })
+      }
     },
-    [sendingText, record],
+    [sendingText, record, dispatch],
   )
 
   const upload = useCallback(
@@ -107,7 +113,7 @@ export function useChat() {
   const markRead = useCallback(() => dispatch({ type: 'chatOpened' }), [dispatch])
 
   const ticket = state.tickets.find((t) => t.id === state.chat.memory.ticketId)
-  return { chat: state.chat, ticket, send, upload, uploadFiles, markRead, sendingText, isChecking }
+  return { chat: state.chat, ticket, send, upload, uploadFiles, markRead, sendingText, isChecking, uploadedId }
 }
 
 async function replyTo(message: string, sessionId: string | undefined) {

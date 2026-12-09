@@ -6,12 +6,13 @@ cleanly (check digits pass) it must agree with the printed page.
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Literal
 
 from app.cases.names import within_one_edit
-from app.documents.mrz import MrzPassport, read_td3
+from app.documents.mrz import MrzPassport, read_loose, read_td3
 
 DocumentType = Literal["passport", "visa", "emirates-id", "other", "unreadable"]
 Outcome = Literal[
@@ -56,6 +57,8 @@ class PageReading:
     document_type: DocumentType
     printed: PrintedFields = PrintedFields()
     mrz: tuple[str, str] | None = None
+    # The AI's own estimate per field ("high" | "medium" | "low"); never used to decide.
+    confidence: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -66,6 +69,8 @@ class Verdict:
     notes: tuple[str, ...] = ()
     printed: PrintedFields = PrintedFields()
     mrz_checked: bool = False
+    # Fields the MRZ proved and replaced: field -> what the AI read on the page.
+    corrected: Mapping[str, str] = field(default_factory=dict)
 
 
 NOT_CHECKED = Verdict("not_checked", notes=("Not checked automatically",))
@@ -87,7 +92,11 @@ def decide(
     if _pages_disagree(passport_pages):
         return _problem("page_mismatch", "Pages show different details", printed)
     missing = printed.missing()
-    if missing and can_ask_back_page:
+    if (
+        missing
+        and can_ask_back_page
+        and set(missing) <= {"passport_number", "nationality"}
+    ):
         return Verdict(
             "needs_back_page", notes=_missing_notes(missing), printed=printed
         )
@@ -103,8 +112,61 @@ def _check(
         (m for m in (read_td3(page.mrz, today) for page in pages) if m is not None),
         None,
     )
+    proof = mrz or next(
+        (m for m in (read_loose(page.mrz, today) for page in pages) if m), None
+    )
+    printed, corrected = _corrected(printed, proof)
+    verdict = _decide_on(printed, mrz, case_owner, today)
+    if mrz is None and proof is not None and proof.verified:
+        notes = tuple(
+            "Passport code partly confirmed" if n == "Passport code not readable" else n
+            for n in verdict.notes
+        )
+        verdict = replace(verdict, notes=notes)
+    if not corrected:
+        return verdict
+    notes = verdict.notes + tuple(
+        f"{CORRECTION_LABELS[name]} fixed from the passport code" for name in corrected
+    )
+    return replace(verdict, notes=notes, corrected=corrected)
+
+
+# Fields with their own MRZ check digit: a proven value beats the AI's page reading.
+CORRECTION_LABELS = {
+    "passport_number": "Passport number",
+    "date_of_birth": "Date of birth",
+    "expiry_date": "Expiry date",
+}
+
+
+def _corrected(
+    printed: PrintedFields, proof: MrzPassport | None
+) -> tuple[PrintedFields, dict[str, str]]:
+    """Replace page readings that a check-digit-proven MRZ field contradicts. Machine
+    readers trust the MRZ the same way; the page value is kept for staff to see."""
+    if proof is None:
+        return printed, {}
+    values = {
+        "passport_number": proof.number,
+        "date_of_birth": proof.date_of_birth,
+        "expiry_date": proof.expiry_date,
+    }
+    wrong = [
+        name
+        for name in CORRECTION_LABELS
+        if name in proof.verified and _field_check(name, proof, printed) == "differ"
+    ]
+    corrected = {name: str(getattr(printed, name)) for name in wrong}
+    return replace(printed, **{name: values[name] for name in wrong}), corrected
+
+
+def _decide_on(
+    printed: PrintedFields, mrz: MrzPassport | None, case_owner: str, today: date
+) -> Verdict:
     if mrz is not None and not _agrees(mrz, printed):
-        return _problem("mrz_mismatch", "MRZ differs from the printed page", printed)
+        return _problem(
+            "mrz_mismatch", "Passport code differs from the printed page", printed, mrz
+        )
     if not passport_name_matches(case_owner, printed.full_name or ""):
         return _problem("name_mismatch", "Name differs from the case", printed, mrz)
     if printed.passport_number is None:
@@ -115,7 +177,10 @@ def _check(
         return Verdict(
             "expiring", notes=(note,), printed=printed, mrz_checked=bool(mrz)
         )
-    notes = ("All checks passed", "MRZ matches" if mrz else "MRZ not readable")
+    notes = (
+        "All checks passed",
+        "Passport code confirmed" if mrz else "Passport code not readable",
+    )
     return Verdict("good", notes=notes, printed=printed, mrz_checked=bool(mrz))
 
 
@@ -173,6 +238,104 @@ def _agrees(mrz: MrzPassport, printed: PrintedFields) -> bool:
             f"{mrz.given_names} {mrz.surname}", printed.full_name or ""
         )
     )
+
+
+# unverified: the lines could be made out but their check digits failed (a misread).
+MrzStatus = Literal["passed", "unverified", "failed", "not_found"]
+FieldCheck = Literal["match", "differ", "not_checked"]
+EVIDENCE_FIELDS = (
+    "full_name",
+    "passport_number",
+    "nationality",
+    "date_of_birth",
+    "expiry_date",
+)
+
+
+def field_evidence(
+    pages: list[PageReading], printed: PrintedFields, today: date
+) -> dict[str, object]:
+    """What staff can trust, per field: does it match the machine-readable lines? Marked
+    "passed" when their check digits pass, "unverified" when the lines could only be
+    made out loosely. Plus the AI's own confidence. Evidence only; never decides."""
+    lines = [page.mrz for page in pages if page.mrz]
+    mrz = next((m for m in (read_td3(ls, today) for ls in lines) if m), None)
+    status: MrzStatus = "passed"
+    if mrz is None:
+        mrz = next((m for m in (read_loose(ls, today) for ls in lines) if m), None)
+        status = "unverified" if mrz else ("failed" if lines else "not_found")
+    confidence: dict[str, str] = {}
+    for page in pages:
+        for name, level in page.confidence.items():
+            confidence.setdefault(name, level)
+    return {
+        "mrz": status,
+        "fields": {name: _field_check(name, mrz, printed) for name in EVIDENCE_FIELDS},
+        "verified": {
+            name: mrz is not None and name in mrz.verified for name in EVIDENCE_FIELDS
+        },
+        "mrz_values": _mrz_values(mrz),
+        "check_failed": {
+            name: mrz is not None and name in mrz.failed for name in CORRECTION_LABELS
+        },
+        "confidence": confidence,
+    }
+
+
+def _mrz_values(mrz: MrzPassport | None) -> dict[str, str]:
+    """What the MRZ says for each field, so staff can see which reading is right."""
+    if mrz is None:
+        return {}
+    return {
+        "full_name": f"{mrz.given_names} {mrz.surname}".strip(),
+        "passport_number": mrz.number,
+        "nationality": mrz.nationality,
+        "date_of_birth": mrz.date_of_birth.isoformat(),
+        "expiry_date": mrz.expiry_date.isoformat(),
+    }
+
+
+def _field_check(
+    name: str, mrz: MrzPassport | None, printed: PrintedFields
+) -> FieldCheck:
+    if mrz is None:
+        return "not_checked"
+    if name == "full_name":
+        if not printed.full_name:
+            return "not_checked"
+        mrz_name = f"{mrz.given_names} {mrz.surname}"
+        return (
+            "match" if passport_name_matches(mrz_name, printed.full_name) else "differ"
+        )
+    if name == "passport_number":
+        if not printed.passport_number:
+            return "not_checked"
+        return "match" if _compact(printed.passport_number) == mrz.number else "differ"
+    if name == "nationality":
+        code = printed.nationality_code or _as_code(printed.nationality)
+        if not code:
+            return "not_checked"
+        same = _country(_compact(code)) == _country(mrz.nationality)
+        return "match" if same else "differ"
+    value = getattr(printed, name)
+    if value is None:
+        return "not_checked"
+    return "match" if value == getattr(mrz, name) else "differ"
+
+
+# Countries whose passport code differs from their 3-letter code elsewhere.
+_SHORT_COUNTRY_CODES = {"D": "DEU"}
+
+
+def _country(code: str) -> str:
+    return _SHORT_COUNTRY_CODES.get(code, code)
+
+
+def _as_code(nationality: str | None) -> str | None:
+    """A nationality printed as a 3-letter code ("USA") can be checked; a word can't."""
+    if nationality and re.fullmatch(r"[A-Za-z]{3}", nationality.strip()):
+        return nationality
+    return None
 
 
 def _compact(value: str) -> str:

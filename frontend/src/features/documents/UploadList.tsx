@@ -17,7 +17,7 @@ export function UploadList({ documents, selectedId }: { documents: StaffDocument
           <span className="group-name">
             <b>{doc.customer ?? 'Unknown customer'}</b>
             <span className="muted small">
-              {doc.document} · {doc.ref ?? 'No reference'} · {receivedTime(doc.receivedAt)}
+              {doc.document} · {doc.ref ?? 'No application'} · {receivedTime(doc.receivedAt)}
             </span>
           </span>
           <Pill tone={STATUS_TONE[doc.status]}>{doc.statusLabel}</Pill>

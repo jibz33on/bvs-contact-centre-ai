@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useParams } from 'react-router'
+import { useCase } from '../../store/caseContext'
 import { useStaffDocuments } from '../../store/staffDocumentsContext'
 import { PageHeader } from '../../ui/PageHeader'
 import { UploadDetail } from './UploadDetail'
@@ -15,6 +16,12 @@ export function DocumentsPage() {
   const doc = documents.find((d) => d.id === docId) ?? documents[0]
   const pairedWith = doc?.checkId ? documents.find((d) => d.checkId === doc.checkId && d.id !== doc.id) : undefined
   const detail = useRef<HTMLDivElement>(null)
+  const { dispatch } = useCase()
+
+  // Opening Documents means staff have seen the new uploads.
+  useEffect(() => {
+    dispatch({ type: 'documentsSeen' })
+  }, [dispatch])
 
   // On a phone the detail sits below the list, so bring it into view when one is picked.
   useEffect(() => {

@@ -60,7 +60,9 @@ def test_response_uses_the_frontend_camel_case_contract(client: TestClient) -> N
         "chips",
         "actions",
         "meta",
+        "documentId",
     }
+    assert body["documentId"] is None  # only upload replies carry one
     assert set(body["memory"]) == {"name", "ref", "pending", "offeredSlots"}
     assert [chip["label"] for chip in body["chips"]] == [
         "Use Aisha's details",

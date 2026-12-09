@@ -17,12 +17,18 @@ export const REQUEST_FLOW: readonly FlowStep[] = [
 ]
 
 export const DOCUMENT_FLOW: readonly FlowStep[] = [
-  { title: 'Upload', text: 'In the chat, when the assistant asks for it.' },
-  { title: 'AI reads it', text: 'The printed page and the two code lines at the bottom.' },
-  { title: 'Rules check it', text: 'Expiry, name against the application, and whether the code lines match.' },
+  {
+    title: 'Upload',
+    text: 'In the chat. Anyone can try it with just a name; customers can add their reference to link it to their case.',
+  },
+  {
+    title: 'AI reads it',
+    text: 'The printed page and the two code lines at the bottom, with how sure it is of each field.',
+  },
+  { title: 'Rules check it', text: 'Expiry, the name, and whether each field matches the code lines.' },
   {
     title: 'Result',
-    text: 'All good: the case moves on. A problem, or a check that could not run: a person gets a ticket to check it by hand.',
+    text: 'For a case: all good moves it on; a problem opens a ticket. Staff see the image next to every field read.',
   },
 ]
 

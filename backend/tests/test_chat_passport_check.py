@@ -107,8 +107,8 @@ def test_an_expired_passport_is_explained_with_a_button_for_a_renewed_one() -> N
 
 
 def test_one_photo_with_details_missing_asks_for_the_back_then_reads_both() -> None:
-    front_only = page(replace(GOOD, expiry_date=None), NO_MRZ)
-    back = PageReading("passport", PrintedFields(expiry_date=GOOD.expiry_date))
+    front_only = page(replace(GOOD, passport_number=None), NO_MRZ)
+    back = PageReading("passport", PrintedFields(passport_number=GOOD.passport_number))
     chat = asked_maria((front_only,), (front_only, back))
 
     first = chat.upload(FRONT)
@@ -207,7 +207,7 @@ def test_a_rerouted_ticket_moves_to_the_case_the_passport_is_for() -> None:
 
 
 def test_a_front_page_waiting_for_its_back_still_counts_as_missing() -> None:
-    front_only = page(replace(GOOD, expiry_date=None), NO_MRZ)
+    front_only = page(replace(GOOD, passport_number=None), NO_MRZ)
     chat = asked_maria((front_only,), (PageReading("unreadable"),))
     chat.upload(FRONT)
     chat.upload(BACK)
@@ -267,7 +267,7 @@ def test_a_good_upload_has_no_ticket_link() -> None:
 
 
 def test_front_and_back_pages_share_one_check_id() -> None:
-    front_only = page(replace(GOOD, expiry_date=None), NO_MRZ)
+    front_only = page(replace(GOOD, passport_number=None), NO_MRZ)
     chat = asked_maria((front_only,), (page(),))
 
     chat.upload(FRONT)

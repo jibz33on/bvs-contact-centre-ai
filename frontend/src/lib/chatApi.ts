@@ -62,6 +62,8 @@ export interface ChatReply {
     latencyMs: number
     newSession: boolean
   }
+  /** Only on upload replies: the saved upload, so the chat can point staff to it. */
+  documentId?: string | null
 }
 
 export type ChatFailure = 'rate-limited' | 'unavailable'

@@ -173,6 +173,10 @@ export interface CaseState {
   events: ActivityEvent[]
   /** How many events staff have already seen (drives the "N new" badge). */
   seenEvents: number
+  /** Uploads from the chat staff haven't opened Documents to see yet (optional: older saved state lacks it). */
+  newDocuments?: string[]
+  /** The upload the "Passport uploaded" pop-up is showing, if any. */
+  uploadNotice?: string
 }
 
 export type CaseAction =
@@ -184,6 +188,9 @@ export type CaseAction =
   | { type: 'timeSkipped'; hours: number; now: string }
   | { type: 'eventLogged'; event: ActivityEvent }
   | { type: 'eventsSeen' }
+  | { type: 'documentUploaded'; id: string }
+  | { type: 'uploadNoticeClosed' }
+  | { type: 'documentsSeen' }
   | { type: 'ticketCreated'; ticket: Ticket }
   | { type: 'sharedTicketsLoaded'; tickets: Ticket[] }
   | { type: 'ticketUpdated'; id: string; changes: Partial<Omit<Ticket, 'id'>> }

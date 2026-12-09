@@ -162,8 +162,14 @@ class ChatService:
             offer = upload_turn.open_offer(session.memory) if session else None
             if session is None or offer is None:
                 return None
-            outcome = intake.receive(offer.ref, offer.document, files)
-            application = self._repository.find(offer.ref)
+            if offer.walk_in_name:
+                outcome = intake.receive(
+                    None, offer.document, files, uploader_name=offer.walk_in_name
+                )
+                application = None
+            else:
+                outcome = intake.receive(offer.ref, offer.document, files)
+                application = self._repository.find(offer.ref)
             verdict = _check_passport(checker, offer, outcome, application)
             result = upload_turn.after_upload(
                 session.memory, offer, outcome, application, verdict
@@ -172,6 +178,9 @@ class ChatService:
             result, ticket = self._persist_ticket(session, result, message)
             response = _response(session.id, result, is_new=False)
             if isinstance(outcome, Received):
+                response = response.model_copy(
+                    update={"document_id": outcome.upload_id}
+                )
                 self._link_upload(session, intake, offer, outcome, ticket, verdict)
             session = self._log_request(session, result, ticket, started, started_at)
             message_id = f"upload-{self._new_id()}"
@@ -454,14 +463,14 @@ def _check_passport(
 ) -> Verdict | None:
     """Read and decide a saved passport straight away; None when there's nothing to
     check (other documents, a failed upload, or checking switched off)."""
-    if checker is None or application is None or offer.document != "passport":
+    if checker is None or offer.document != "passport":
         return None
     if not isinstance(outcome, Received):
         return None
     front = (offer.front.upload_id, offer.front.keys) if offer.front else None
-    return checker.check(
-        application,
-        outcome,
-        front,
-        can_ask_back_page=outcome.is_single_image and not offer.is_back_page,
-    )
+    can_ask = outcome.is_single_image and not offer.is_back_page
+    if offer.walk_in_name:
+        return checker.check_walk_in(offer.walk_in_name, outcome, front, can_ask)
+    if application is None:
+        return None
+    return checker.check(application, outcome, front, can_ask_back_page=can_ask)

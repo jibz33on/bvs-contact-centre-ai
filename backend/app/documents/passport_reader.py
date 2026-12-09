@@ -16,7 +16,7 @@ from typing import Any, Literal, Protocol
 import boto3
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
-from PIL import Image
+from PIL import Image, ImageOps
 from pydantic import BaseModel, ValidationError, field_validator
 
 from app.documents.passport_rules import DocumentType, PageReading, PrintedFields
@@ -30,6 +30,11 @@ MAX_IMAGE_BYTES = 3_500_000
 MAX_IMAGE_SIDE = 4000
 MAX_TOTAL_BYTES = 20_000_000
 MAX_OUTPUT_TOKENS = 1500
+CONFIDENCE_FIELDS = frozenset(
+    {"full_name", "passport_number", "nationality", "date_of_birth", "expiry_date"}
+)
+CONFIDENCE_LEVELS = frozenset({"high", "medium", "low"})
+EXIF_ORIENTATION = 0x0112
 
 SYSTEM = (
     "You read identity documents for a visa centre. Report only what is clearly "
@@ -40,18 +45,42 @@ PROMPT = """Each file above is labelled "File N". For EACH file, report what it 
 what is printed on it. Reply with JSON only, no prose:
 {"files": [{"file": 1,
   "document_type": "passport" | "visa" | "emirates-id" | "other" | "unreadable",
+  "surname": string or null,
+  "given_names": string or null,
   "full_name": string or null,
   "passport_number": string or null,
   "nationality": string or null,
   "nationality_code": 3-letter country code printed in its own field, or null,
   "date_of_birth": "YYYY-MM-DD" or null,
+  "issue_date": "YYYY-MM-DD" or null,
   "expiry_date": "YYYY-MM-DD" or null,
   "mrz_line_1": string or null,
-  "mrz_line_2": string or null}]}
+  "mrz_line_2": string or null,
+  "confidence": {"full_name": "high" | "medium" | "low", "passport_number": ...,
+                 "nationality": ..., "date_of_birth": ..., "expiry_date": ...}}]}
 Use "unreadable" when the file is too blurry, dark or cut off to tell. Use "other" for
 anything readable that is not a passport, visa or Emirates ID. Printed fields come from
 the printed labels on the page, not from the two machine-readable lines at the bottom.
-The mrz lines are those two lines copied exactly, including every < character."""
+mrz_line_1 and mrz_line_2 are the two lines of code at the very bottom of the photo
+page. Copy them character by character exactly as printed: never correct, shorten or
+summarise them. On a passport each line is exactly 44 characters, using only A-Z, 0-9
+and the filler <. Line 1: P, a filler or type letter, the 3-letter issuing country,
+then SURNAME<<GIVEN<NAMES, padded with < to 44. Line 2: the passport number (padded with
+< to 9), its check digit, the 3-letter nationality, birth date YYMMDD, its check digit,
+sex (M, F or <), expiry date YYMMDD, its check digit, optional data padded with <, then
+two final check digits. Keep every digit, including each check digit. Count the < fillers
+carefully. If a line is cut off or hidden, use null for it rather than a partial line.
+surname and given_names are copied from their own labelled fields, every word, even
+words that do not look like a name (specimen passports print surnames such as
+"SPECIMEN"). full_name is the given names then the surname. Count repeated digits in
+the passport number carefully.
+The date of issue and the date of expiry are often printed side by side: read each
+from its own label. The expiry date is later than the issue date, usually by 5 or 10
+years.
+Write every value as a JSON string, including all-digit passport numbers.
+confidence is how sure you are that you read each printed field correctly: "high" when
+it is sharp and unambiguous, "medium" when some characters are hard to read, "low" when
+you are unsure. Leave out fields you set to null."""
 
 
 class ReadFailed(RuntimeError):
@@ -71,6 +100,8 @@ class ReadableFile:
 class _FileReading(BaseModel):
     file: int
     document_type: str = "unreadable"
+    surname: str | None = None
+    given_names: str | None = None
     full_name: str | None = None
     passport_number: str | None = None
     nationality: str | None = None
@@ -79,6 +110,47 @@ class _FileReading(BaseModel):
     expiry_date: date | None = None
     mrz_line_1: str | None = None
     mrz_line_2: str | None = None
+    confidence: dict[str, str] = {}
+
+    @field_validator(
+        "document_type",
+        "surname",
+        "given_names",
+        "full_name",
+        "passport_number",
+        "nationality",
+        "nationality_code",
+        "mrz_line_1",
+        "mrz_line_2",
+        mode="before",
+    )
+    @classmethod
+    def _text_or_none(cls, value: object) -> object:
+        """Real passports: an all-digit number may come back as a JSON number, a name
+        as a list of words. Anything else that isn't text counts as not read."""
+        if value is None or isinstance(value, str):
+            return value
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, int | float):
+            return str(value)
+        if isinstance(value, list) and all(isinstance(part, str) for part in value):
+            return " ".join(value)
+        return None
+
+    @field_validator("confidence", mode="before")
+    @classmethod
+    def _known_levels(cls, value: object) -> object:
+        """Keep only "high" / "medium" / "low" for the fields we show; ignore the rest."""
+        if not isinstance(value, dict):
+            return {}
+        levels = {}
+        for name, level in value.items():
+            if name in CONFIDENCE_FIELDS and isinstance(level, str):
+                cleaned = level.strip().lower()
+                if cleaned in CONFIDENCE_LEVELS:
+                    levels[name] = cleaned
+        return levels
 
     @field_validator("date_of_birth", "expiry_date", mode="before")
     @classmethod
@@ -102,15 +174,24 @@ class _FileReading(BaseModel):
         kind = self.document_type if self.document_type in kinds else "other"
         lines = (self.mrz_line_1, self.mrz_line_2)
         mrz = (lines[0], lines[1]) if lines[0] and lines[1] else None
+        code = _text(self.nationality_code)
         printed = PrintedFields(
-            full_name=_text(self.full_name),
-            passport_number=_text(self.passport_number),
+            full_name=self._name(),
+            passport_number=_passport_number(self.passport_number, code),
             nationality=_text(self.nationality),
-            nationality_code=_text(self.nationality_code),
+            nationality_code=code,
             date_of_birth=self.date_of_birth,
             expiry_date=self.expiry_date,
         )
-        return PageReading(kind, printed, mrz)  # type: ignore[arg-type]
+        return PageReading(kind, printed, mrz, dict(self.confidence))  # type: ignore[arg-type]
+
+    def _name(self) -> str | None:
+        """Given names then surname, each copied from its own labelled field: asked for
+        separately, Nova keeps surnames it would drop from a single full name."""
+        surname, given = _text(self.surname), _text(self.given_names)
+        if surname and given:
+            return f"{given} {surname}"
+        return _text(self.full_name)
 
 
 class _Reply(BaseModel):
@@ -195,15 +276,19 @@ def _content(files: Sequence[ReadableFile]) -> list[dict[str, Any]]:
 
 
 def _fit_image(file: ReadableFile) -> tuple[bytes, Literal["png", "jpeg"]]:
-    """Shrink big photos to what Bedrock accepts; small ones go as they are."""
+    """Turn phone photos upright and shrink big ones to what Bedrock accepts; small,
+    upright ones go as they are. Phones store photos sideways with an EXIF "rotate"
+    tag that Nova ignores, so without this it reads the passport on its side."""
     image_format: Literal["png", "jpeg"] = "png" if file.kind == "png" else "jpeg"
     with Image.open(BytesIO(file.data)) as image:
+        is_upright = image.getexif().get(EXIF_ORIENTATION, 1) == 1
         is_small = max(image.size) <= MAX_IMAGE_SIDE
-        if is_small and len(file.data) <= MAX_IMAGE_BYTES:
+        if is_upright and is_small and len(file.data) <= MAX_IMAGE_BYTES:
             return file.data, image_format
-        image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
+        upright = ImageOps.exif_transpose(image)
+        upright.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
         out = BytesIO()
-        image.convert("RGB").save(out, "JPEG", quality=85)
+        upright.convert("RGB").save(out, "JPEG", quality=85)
     return out.getvalue(), "jpeg"
 
 
@@ -211,10 +296,21 @@ def _pages(response: dict[str, Any], count: int) -> tuple[PageReading, ...]:
     blocks = response.get("output", {}).get("message", {}).get("content", [])
     text = "".join(block.get("text", "") for block in blocks)
     try:
-        reply = _Reply.model_validate(
-            json.loads(text[text.find("{") : text.rfind("}") + 1])
-        )
-    except (ValueError, ValidationError) as exc:
+        parsed = json.loads(text[text.find("{") : text.rfind("}") + 1])
+        if (
+            isinstance(parsed, dict)
+            and "files" not in parsed
+            and "document_type" in parsed
+        ):
+            parsed = {"files": [{"file": 1, **parsed}]}  # one file, no wrapper
+        reply = _Reply.model_validate(parsed)
+    except ValidationError as exc:
+        # Field names only, never values: what Nova read is customer data.
+        where = sorted({".".join(str(part) for part in e["loc"]) for e in exc.errors()})
+        logger.warning("passport reply rejected reason=shape fields=%s", where)
+        raise ReadFailed("bad_reply") from exc
+    except ValueError as exc:
+        logger.warning("passport reply rejected reason=not_json")
         raise ReadFailed("bad_reply") from exc
     by_file = {reading.file: reading.page() for reading in reply.files}
     return tuple(by_file.get(n, PageReading("unreadable")) for n in range(1, count + 1))
@@ -223,3 +319,12 @@ def _pages(response: dict[str, Any], count: int) -> tuple[PageReading, ...]:
 def _text(value: str | None) -> str | None:
     cleaned = " ".join(value.split()) if value else ""
     return cleaned or None
+
+
+def _passport_number(value: str | None, nationality_code: str | None) -> str | None:
+    number = _text(value)
+    compact = (number or "").replace(" ", "").casefold()
+    code = (nationality_code or "").replace(" ", "").casefold()
+    if len(compact) < 5 or compact == code:
+        return None
+    return number

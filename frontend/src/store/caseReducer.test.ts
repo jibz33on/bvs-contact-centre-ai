@@ -207,3 +207,32 @@ it('delivers a persisted staff reply to the current chat once', () => {
   expect(again.chat.messages.filter(message => message.from === 'agent')).toHaveLength(1)
   expect(again.chat.unreadReplies).toBe(1)
 })
+
+describe('uploaded documents', () => {
+  it('remembers a new upload for the staff badge and the pop-up', () => {
+    const state = caseReducer(createInitialState(), { type: 'documentUploaded', id: 'd1' })
+    expect(state.newDocuments).toEqual(['d1'])
+    expect(state.uploadNotice).toBe('d1')
+  })
+
+  it('counts each upload once', () => {
+    let state = caseReducer(createInitialState(), { type: 'documentUploaded', id: 'd1' })
+    state = caseReducer(state, { type: 'documentUploaded', id: 'd2' })
+    state = caseReducer(state, { type: 'documentUploaded', id: 'd1' })
+    expect(state.newDocuments).toEqual(['d1', 'd2'])
+    expect(state.uploadNotice).toBe('d1')
+  })
+
+  it('closes the pop-up without clearing the badge', () => {
+    let state = caseReducer(createInitialState(), { type: 'documentUploaded', id: 'd1' })
+    state = caseReducer(state, { type: 'uploadNoticeClosed' })
+    expect(state.uploadNotice).toBeUndefined()
+    expect(state.newDocuments).toEqual(['d1'])
+  })
+
+  it('clears the badge once staff open Documents', () => {
+    let state = caseReducer(createInitialState(), { type: 'documentUploaded', id: 'd1' })
+    state = caseReducer(state, { type: 'documentsSeen' })
+    expect(state.newDocuments).toEqual([])
+  })
+})

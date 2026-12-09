@@ -63,6 +63,11 @@ export function nextOwner(ticket: Ticket): string | null {
   return null
 }
 
+/** Uploads from the chat that staff haven't opened Documents to see yet. */
+export function newDocumentCount(state: CaseState): number {
+  return state.newDocuments?.length ?? 0
+}
+
 export function unseenCount(state: CaseState): number {
   return Math.max(0, state.events.length - state.seenEvents)
 }

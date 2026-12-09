@@ -1,14 +1,15 @@
-"""The staff Documents list: every upload with what the check found, safe to show.
+"""The staff Documents list: every upload with what the check found.
 
-The staff pages have no login yet, so this view never includes the image, the S3
-keys, the date of birth or the full passport number. The name, nationality and expiry
-are shown because staff need them to see why a check passed or failed.
+Demo only: there is no staff login, and only sample passports are uploaded, so staff
+see every field the AI read in full, next to the image itself, to judge the reading.
+Images are linked by position; storage keys never leave the server.
 """
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
+from uuid import UUID
 
 from sqlalchemy import Engine, text
 
@@ -17,8 +18,7 @@ from app.integrations.db import get_engine
 
 # Needing a person first, so an old upload awaiting review is never cut off.
 MAX_ROWS = 200
-HIDDEN = "•••"
-SHOWN_EACH_END = 2
+IMAGE_URL = "/api/staff/documents/{id}/files/{index}"
 
 DOCUMENT_LABELS = {
     "passport": "Passport",
@@ -36,7 +36,7 @@ STATUS_LABELS: Mapping[str, tuple[str, bool]] = {
 }
 NEXT_STEPS = {
     "good": "Nothing to do: the passport passed every check.",
-    "unreadable": "The customer was asked for a clearer photo. If none comes, check it by hand.",
+    "unreadable": "The customer was asked for a clearer photo.",
     "received": "Check the document by hand.",
     "incomplete": "Wait for the back page; the customer has the upload button.",
 }
@@ -55,13 +55,10 @@ class DocumentRow:
     result: Mapping[str, Any] = field(default_factory=dict, repr=False)
 
 
-def mask_number(number: str | None) -> str | None:
-    """P1•••67: enough to match a passport in hand, not enough to copy it."""
-    if not number:
-        return None
-    if len(number) <= SHOWN_EACH_END * 2:
-        return HIDDEN
-    return f"{number[:SHOWN_EACH_END]}{HIDDEN}{number[-SHOWN_EACH_END:]}"
+@dataclass(frozen=True)
+class StoredImage:
+    key: str
+    kind: str
 
 
 def next_step(status: str, problem: str | None) -> str:
@@ -79,10 +76,28 @@ def _read(result: Mapping[str, Any]) -> dict[str, str | None] | None:
         return None
     return {
         "fullName": fields.get("full_name"),
-        "passportNumber": mask_number(fields.get("passport_number")),
+        "passportNumber": fields.get("passport_number"),
         "nationality": fields.get("nationality"),
+        "dateOfBirth": fields.get("date_of_birth"),
         "expiryDate": fields.get("expiry_date"),
     }
+
+
+def _evidence(result: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    """How far to trust each field: checked against the MRZ, and the AI's own guess.
+    None for checks made before evidence was recorded."""
+    evidence = result.get("evidence")
+    return evidence if isinstance(evidence, Mapping) else None
+
+
+def _reason(notes: Any, label: str) -> str:
+    if not isinstance(notes, list) or not notes:
+        return label
+    prefix = "Not readable: "
+    if label == "Unreadable" and all(note.startswith(prefix) for note in notes):
+        fields = ", ".join(note.removeprefix(prefix) for note in notes)
+        return f"Some details couldn't be read: {fields}."
+    return "; ".join(notes)
 
 
 def view(row: DocumentRow) -> dict[str, Any]:
@@ -91,14 +106,15 @@ def view(row: DocumentRow) -> dict[str, Any]:
     if row.result.get("outcome") == "wrong_document":
         label = "Not a passport"
         suggestion = "Ask the customer to send a passport page."
-    notes = row.result.get("notes")
-    reason = "; ".join(notes) if isinstance(notes, list) and notes else label
+    reason = _reason(row.result.get("notes"), label)
     return {
         "id": row.id,
         "document": DOCUMENT_LABELS.get(row.document, row.document),
         "customer": row.customer,
         "ref": row.application_ref,
+        "walkIn": row.application_ref is None,
         "files": row.files,
+        "images": [IMAGE_URL.format(id=row.id, index=i) for i in range(row.files)],
         "receivedAt": row.received_at.astimezone(UTC).isoformat(),
         "status": row.status,
         "statusLabel": label,
@@ -106,6 +122,7 @@ def view(row: DocumentRow) -> dict[str, Any]:
         "reason": reason,
         "nextStep": suggestion,
         "read": _read(row.result),
+        "evidence": _evidence(row.result),
         "checkId": row.result.get("check_id"),
         "checkedBy": row.result.get("model"),
         "ticket": row.ticket_number,
@@ -124,12 +141,15 @@ def staff_list(rows: list[DocumentRow]) -> list[dict[str, Any]]:
 class StaffDocuments(Protocol):
     def list(self) -> list[DocumentRow]: ...
 
+    def image(self, document_id: str, index: int) -> StoredImage | None: ...
+
 
 LIST = text(
     """
     SELECT d.id, d.type, d.check_status, d.created_at, d.application_ref,
            jsonb_array_length(d.files) AS file_count, d.extracted_fields,
-           c.full_name AS customer, t.number AS ticket_number
+           COALESCE(c.full_name, d.extracted_fields->>'uploader_name') AS customer,
+           t.number AS ticket_number
     FROM documents d
     LEFT JOIN applications a ON a.ref = d.application_ref
     LEFT JOIN customers c ON c.id = a.customer_id
@@ -139,6 +159,23 @@ LIST = text(
     LIMIT :limit
     """
 )
+
+
+FILE = text(
+    """
+    SELECT d.files -> CAST(:index AS int) ->> 'key' AS key,
+           d.files -> CAST(:index AS int) ->> 'kind' AS kind
+    FROM documents d
+    WHERE d.id = :id
+    """
+)
+
+
+def _uuid(value: str) -> UUID | None:
+    try:
+        return UUID(value)
+    except ValueError:
+        return None
 
 
 class PostgresStaffDocuments:
@@ -162,3 +199,18 @@ class PostgresStaffDocuments:
             )
             for row in rows
         ]
+
+    def image(self, document_id: str, index: int) -> StoredImage | None:
+        """The stored file at this position of an upload, or None if there isn't one."""
+        upload_id = _uuid(document_id)
+        if upload_id is None or index < 0:
+            return None
+        with self._engine().connect() as connection:
+            found = (
+                connection.execute(FILE, {"id": upload_id, "index": index})
+                .mappings()
+                .first()
+            )
+        if found is None or not found["key"]:
+            return None
+        return StoredImage(found["key"], found["kind"] or "")
