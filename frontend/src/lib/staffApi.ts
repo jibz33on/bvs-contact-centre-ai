@@ -23,6 +23,7 @@ export interface ReadingEvidence {
   corrected?: Partial<Record<FieldName, string>>
   // A check digit was there but ruled the value out; missing in older checks.
   check_failed?: Partial<Record<FieldName, boolean>>
+  visibility?: Partial<Record<FieldName | 'mrz', 'covered' | 'unreadable'>>
   confidence: Partial<Record<FieldName, 'high' | 'medium' | 'low'>>
 }
 

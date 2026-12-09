@@ -29,9 +29,15 @@ function Reading({ doc }: { doc: StaffDocument }) {
     ['Expiry date', doc.read.expiryDate, 'expiry_date'],
   ]
   const evidence = doc.evidence
+  const mrzVisibility = evidence?.visibility?.mrz
+  const codeSummary = mrzVisibility === 'covered'
+    ? 'The passport code is covered.'
+    : mrzVisibility === 'unreadable'
+      ? 'The passport code is unreadable.'
+      : evidence && mrzSummary(evidence.mrz)
   return (
     <>
-      {evidence && <p className="small">{mrzSummary(evidence.mrz)}</p>}
+      {codeSummary && <p className="small">{codeSummary}</p>}
       <dl className="upload-facts reading">
         {doc.customer && (
           <div>
@@ -40,6 +46,15 @@ function Reading({ doc }: { doc: StaffDocument }) {
           </div>
         )}
         {rows.map(([label, value, field]) => {
+          const visibility = evidence?.visibility?.[field]
+          if (visibility) {
+            return (
+              <div key={field}>
+                <dt>{label}</dt>
+                <dd>{visibility === 'covered' ? 'Blank' : 'Unreadable'}</dd>
+              </div>
+            )
+          }
           const ai = evidence ? aiBadge(evidence.confidence[field]) : null
           const isVerified = evidence?.verified ? Boolean(evidence.verified[field]) : evidence?.mrz !== 'unverified'
           const mrz = evidence

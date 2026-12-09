@@ -19,7 +19,13 @@ from botocore.exceptions import BotoCoreError, ClientError
 from PIL import Image, ImageOps
 from pydantic import BaseModel, ValidationError, field_validator
 
-from app.documents.passport_rules import DocumentType, PageReading, PrintedFields
+from app.documents.passport_rules import (
+    REQUIRED,
+    DocumentType,
+    Obstruction,
+    PageReading,
+    PrintedFields,
+)
 from app.documents.upload_gate import FileKind
 from app.observability.ai_metrics import ai_failure, observe_ai_call
 
@@ -56,11 +62,20 @@ what is printed on it. Reply with JSON only, no prose:
   "expiry_date": "YYYY-MM-DD" or null,
   "mrz_line_1": string or null,
   "mrz_line_2": string or null,
+  "visibility": {"full_name": "covered" | "unreadable", "passport_number": ...,
+                 "nationality": ..., "date_of_birth": ..., "expiry_date": ..., "mrz": ...},
   "confidence": {"full_name": "high" | "medium" | "low", "passport_number": ...,
                  "nationality": ..., "date_of_birth": ..., "expiry_date": ...}}]}
 Use "unreadable" when the file is too blurry, dark or cut off to tell. Use "other" for
 anything readable that is not a passport, visa or Emirates ID. Printed fields come from
 the printed labels on the page, not from the two machine-readable lines at the bottom.
+Inspect each labelled value before transcribing it. If any part is masked or physically
+covered, mark that field "covered". If blur, glare, poor contrast or cropping prevents
+a complete reading, mark it "unreadable". For either status,
+return null for the value, even if a partial value is visible. Omit readable fields
+from visibility. Do not infer a missing day, complete digits or borrow values from
+another label. If either MRZ line is covered or unreadable, mark "mrz" with that
+status and return null for both lines.
 mrz_line_1 and mrz_line_2 are the two lines of code at the very bottom of the photo
 page. Copy them character by character exactly as printed: never correct, shorten or
 summarise them. On a passport each line is exactly 44 characters, using only A-Z, 0-9
@@ -111,6 +126,18 @@ class _FileReading(BaseModel):
     mrz_line_1: str | None = None
     mrz_line_2: str | None = None
     confidence: dict[str, str] = {}
+    visibility: dict[str, Obstruction] = {}
+
+    @field_validator("visibility", mode="before")
+    @classmethod
+    def _known_visibility(cls, value: object) -> object:
+        if not isinstance(value, dict):
+            return {}
+        return {
+            name: status
+            for name, status in value.items()
+            if name in (*REQUIRED, "mrz") and status in ("covered", "unreadable")
+        }
 
     @field_validator(
         "document_type",
@@ -183,7 +210,7 @@ class _FileReading(BaseModel):
             date_of_birth=self.date_of_birth,
             expiry_date=self.expiry_date,
         )
-        return PageReading(kind, printed, mrz, dict(self.confidence))  # type: ignore[arg-type]
+        return PageReading(kind, printed, mrz, self.confidence, self.visibility)  # type: ignore[arg-type]
 
     def _name(self) -> str | None:
         """Given names then surname, each copied from its own labelled field: asked for

@@ -273,3 +273,34 @@ def test_only_plausible_passport_numbers_are_read(number, code, expected) -> Non
     (page,) = read(_one_file(passport_number=number, nationality_code=code), PHOTO)
 
     assert page.printed.passport_number == expected
+
+
+def test_visibility_discards_values_even_when_the_model_supplies_them() -> None:
+    nova = _one_file(
+        full_name="Synthetic Sample",
+        passport_number="ZZ0000046",
+        nationality="New Zealand",
+        date_of_birth="1990-01-01",
+        expiry_date="2032-01-01",
+        mrz_line_1="A" * 44,
+        mrz_line_2="B" * 44,
+        confidence={"passport_number": "high"},
+        visibility={
+            "full_name": "unreadable",
+            "passport_number": "covered",
+            "date_of_birth": "covered",
+            "expiry_date": "unreadable",
+            "mrz": "covered",
+        },
+    )
+
+    (reading,) = read(nova, PHOTO)
+
+    assert reading.printed.nationality == "New Zealand"
+    assert reading.printed.full_name is None
+    assert reading.printed.passport_number is None
+    assert reading.printed.date_of_birth is None
+    assert reading.printed.expiry_date is None
+    assert reading.mrz is None
+    assert reading.confidence == {}
+    assert reading.visibility["passport_number"] == "covered"

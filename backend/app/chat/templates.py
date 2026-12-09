@@ -633,9 +633,14 @@ def passport_needs_back_page(first_name: str | None) -> str:
     )
 
 
-def passport_unreadable(first_name: str | None) -> str:
+def passport_unreadable(first_name: str | None, fields: tuple[str, ...] = ()) -> str:
+    issue = (
+        f"I couldn't read: {', '.join(fields)}."
+        if fields
+        else "I couldn't read that clearly."
+    )
     return (
-        f"{_sorry_start(first_name)} I couldn't read that clearly. Could you upload a clearer "
+        f"{_sorry_start(first_name)} {issue} Could you upload a clearer "
         "photo of the passport's photo page, with the two lines of code at the bottom "
         "showing?"
     )

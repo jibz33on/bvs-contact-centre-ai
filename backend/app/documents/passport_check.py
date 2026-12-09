@@ -24,6 +24,7 @@ from app.documents.passport_rules import (
     Verdict,
     decide,
     field_evidence,
+    field_visibility,
 )
 from app.documents.repository import DocumentRepository, UploadStatus
 from app.documents.service import Received
@@ -121,8 +122,14 @@ class PassportChecker:
         today = self._today()
         verdict = decide(pages, owner, today, can_ask_back_page)
         ids = [i for i in (received.upload_id, _uuid(front)) if i is not None]
+        visibility = field_visibility(pages)
+        if verdict.unreadable_fields:
+            for name in verdict.printed.missing():
+                if name.replace("_", " ") in verdict.unreadable_fields:
+                    visibility.setdefault(name, "unreadable")
         evidence = {
             **field_evidence(list(pages), verdict.printed, today),
+            "visibility": visibility,
             "corrected": dict(verdict.corrected),
         }
         uploader = owner if application is None else None

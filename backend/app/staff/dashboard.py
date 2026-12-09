@@ -28,12 +28,22 @@ WRONG_DOCUMENT = "Not a passport"
 NAME = "Name mismatch"
 DETAILS = "Details don't match"
 NUMBER = "Number missing"
-REJECTION_REASONS = (EXPIRED, UNREADABLE, WRONG_DOCUMENT, NAME, DETAILS, NUMBER)
+COVERED = "Covered fields"
+REJECTION_REASONS = (
+    EXPIRED,
+    UNREADABLE,
+    WRONG_DOCUMENT,
+    NAME,
+    DETAILS,
+    NUMBER,
+    COVERED,
+)
 _BY_PROBLEM = {
     "name_mismatch": NAME,
     "mrz_mismatch": DETAILS,
     "page_mismatch": DETAILS,
     "missing_number": NUMBER,
+    "covered_fields": COVERED,
 }
 _BY_OUTCOME = {
     "expiring": EXPIRED,

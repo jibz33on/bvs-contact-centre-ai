@@ -209,13 +209,18 @@ def _checked(
             actions, flagged = _flag(
                 replace(turn, memory=kept), application, verdict.problem or ""
             )
-            done = replace(flagged, upload_offer=None, upload_failures=())
+            review_actions = actions
+            retry = None
+            reply = templates.passport_under_review(first, whose)
+            if verdict.unreadable_fields:
+                retry = replace(offer, is_back_page=False, front=None)
+                review_actions = (*actions, _button(retry))
+                reply += " " + templates.passport_unreadable(
+                    None, verdict.unreadable_fields
+                )
+            done = replace(flagged, upload_offer=retry, upload_failures=())
             result = replace(turn, memory=done).answer(
-                "passport_review",
-                templates.passport_under_review(first, whose),
-                facts,
-                (),
-                actions,
+                "passport_review", reply, facts, (), review_actions
             )
             return _ask_for_walk_in_contact(result, offer)
         case "expiring":
@@ -262,7 +267,7 @@ def _retry(
         waiting = replace(turn, memory=replace(memory, upload_offer=retry))
         result = waiting.answer(
             "passport_retry",
-            templates.passport_unreadable(first),
+            templates.passport_unreadable(first, verdict.unreadable_fields),
             facts,
             (),
             (*actions, _button(retry)),
@@ -275,7 +280,7 @@ def _retry(
     ask = (
         templates.passport_wrong_document(first, offer.is_back_page)
         if verdict.outcome == "wrong_document"
-        else templates.passport_unreadable(first)
+        else templates.passport_unreadable(first, verdict.unreadable_fields)
     )
     tried = replace(turn, memory=replace(turn.memory, upload_failures=failures))
     return tried.answer("passport_retry", ask, facts, (), (_button(offer),))

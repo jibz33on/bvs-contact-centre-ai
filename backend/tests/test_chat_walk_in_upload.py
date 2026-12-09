@@ -247,3 +247,63 @@ def test_a_misread_date_the_mrz_proves_is_corrected_and_recorded() -> None:
     result = chat.documents.results[row.id]
     assert result["fields"]["expiry_date"] == "2032-01-31"
     assert result["evidence"]["corrected"] == {"expiry_date": "2022-01-31"}
+
+
+def test_covered_passport_number_opens_a_review_and_stays_blank() -> None:
+    reading = replace(JOHN_PAGE, visibility={"passport_number": "covered"})
+    chat, _ = walk_in((reading,))
+
+    reply = chat.upload(FRONT)
+
+    assert escalation(reply).team == "Front desk"
+    assert "get back to you" in reply.reply
+    (row,) = chat.documents.uploads
+    assert chat.documents.tickets
+    result = chat.documents.results[row.id]
+    assert result["problem"] == "covered_fields"
+    assert result["notes"] == ["Covered: passport number"]
+    assert result["fields"]["passport_number"] is None
+    assert result["evidence"]["visibility"] == {"passport_number": "covered"}
+    assert "passport_number" not in result["evidence"]["mrz_values"]
+
+
+def test_explicitly_unreadable_number_names_the_field_and_requests_a_clearer_photo() -> (
+    None
+):
+    reading = replace(JOHN_PAGE, visibility={"passport_number": "unreadable"})
+    chat, _ = walk_in((reading,))
+
+    reply = chat.upload(FRONT)
+
+    assert "couldn't read: passport number" in reply.reply
+    assert "clearer photo" in reply.reply
+    assert upload_button(reply).page is None
+    assert escalation(reply).team == "Front desk"
+
+
+def test_mixed_covered_and_unreadable_fields_keep_both_reasons() -> None:
+    reading = replace(
+        JOHN_PAGE,
+        visibility={
+            "passport_number": "covered",
+            "expiry_date": "unreadable",
+            "mrz": "covered",
+        },
+    )
+    chat, _ = walk_in((reading,))
+
+    reply = chat.upload(FRONT)
+
+    assert "couldn't read: expiry date" in reply.reply
+    assert upload_button(reply) == RequestUploadAction(ref="", document="passport")
+    assert escalation(reply).team == "Front desk"
+    (row,) = chat.documents.uploads
+    result = chat.documents.results[row.id]
+    assert result["notes"] == [
+        "Covered: passport number",
+        "Covered: passport code",
+        "Not readable: expiry date",
+    ]
+    assert result["fields"]["nationality"] == GOOD.nationality
+    assert result["evidence"]["mrz"] == "not_found"
+    assert result["evidence"]["mrz_values"] == {}

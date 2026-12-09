@@ -178,6 +178,14 @@ DOCUMENT_TRIAGE = MappingProxyType(
             "The passport has expired or expires within 6 months.",
             "Help the customer send a valid passport",
         ),
+        "covered_fields": TriageResult(
+            "Document check",
+            "Medium",
+            "Front desk",
+            "Passport fields are covered → Front desk, Medium",
+            "Part of the uploaded passport is covered and needs review.",
+            "Review the upload and ask for an unobstructed photo",
+        ),
         "unreadable": TriageResult(
             "Document check",
             "Medium",

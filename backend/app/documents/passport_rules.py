@@ -24,7 +24,10 @@ Outcome = Literal[
     "problem",
     "not_checked",
 ]
-Problem = Literal["name_mismatch", "mrz_mismatch", "page_mismatch", "missing_number"]
+Problem = Literal[
+    "name_mismatch", "mrz_mismatch", "page_mismatch", "missing_number", "covered_fields"
+]
+Obstruction = Literal["covered", "unreadable"]
 REQUIRED = (
     "full_name",
     "passport_number",
@@ -46,6 +49,12 @@ class PrintedFields:
     # The 3-letter country code printed on the photo page ("PAK"), when there is one.
     nationality_code: str | None = None
 
+    def without(self, visibility: Mapping[str, Obstruction]) -> "PrintedFields":
+        hidden = dict.fromkeys(name for name in REQUIRED if name in visibility)
+        if "nationality" in hidden:
+            hidden["nationality_code"] = None
+        return replace(self, **hidden) if hidden else self
+
     def missing(self) -> tuple[str, ...]:
         return tuple(name for name in REQUIRED if not getattr(self, name))
 
@@ -59,6 +68,22 @@ class PageReading:
     mrz: tuple[str, str] | None = None
     # The AI's own estimate per field ("high" | "medium" | "low"); never used to decide.
     confidence: Mapping[str, str] = field(default_factory=dict)
+    visibility: Mapping[str, Obstruction] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.visibility:
+            object.__setattr__(self, "printed", self.printed.without(self.visibility))
+            object.__setattr__(
+                self,
+                "confidence",
+                {
+                    name: level
+                    for name, level in self.confidence.items()
+                    if name not in self.visibility
+                },
+            )
+        if "mrz" in self.visibility:
+            object.__setattr__(self, "mrz", None)
 
 
 @dataclass(frozen=True)
@@ -71,6 +96,13 @@ class Verdict:
     mrz_checked: bool = False
     # Fields the MRZ proved and replaced: field -> what the AI read on the page.
     corrected: Mapping[str, str] = field(default_factory=dict)
+
+    @property
+    def unreadable_fields(self) -> tuple[str, ...]:
+        prefix = "Not readable: "
+        return tuple(
+            note.removeprefix(prefix) for note in self.notes if note.startswith(prefix)
+        )
 
 
 NOT_CHECKED = Verdict("not_checked", notes=("Not checked automatically",))
@@ -86,9 +118,27 @@ def decide(
     if kinds & {"visa", "emirates-id", "other"}:
         return Verdict("wrong_document", notes=("Not a passport page",))
     passport_pages = [page for page in pages if page.document_type == "passport"]
+    visibility = field_visibility(pages)
+    printed = _merge(passport_pages).without(visibility)
+    covered = tuple(
+        _visibility_label(name)
+        for name, status in visibility.items()
+        if status == "covered"
+    )
+    unreadable = tuple(
+        name for name in REQUIRED if visibility.get(name) == "unreadable"
+    )
+    if covered:
+        notes = tuple(f"Covered: {name}" for name in covered)
+        return Verdict(
+            "problem", "covered_fields", (*notes, *_missing_notes(unreadable)), printed
+        )
+    if unreadable:
+        return Verdict(
+            "unreadable", notes=_missing_notes(printed.missing()), printed=printed
+        )
     if not passport_pages:
         return Verdict("unreadable", notes=("Passport could not be read",))
-    printed = _merge(passport_pages)
     if _pages_disagree(passport_pages):
         return _problem("page_mismatch", "Pages show different details", printed)
     missing = printed.missing()
@@ -102,6 +152,8 @@ def decide(
         )
     if set(missing) - {"passport_number"}:
         return Verdict("unreadable", notes=_missing_notes(missing), printed=printed)
+    if "mrz" in visibility:
+        passport_pages = [replace(page, mrz=None) for page in passport_pages]
     return _check(printed, passport_pages, case_owner, today)
 
 
@@ -252,13 +304,29 @@ EVIDENCE_FIELDS = (
 )
 
 
+def _visibility_label(name: str) -> str:
+    return "passport code" if name == "mrz" else name.replace("_", " ")
+
+
+def field_visibility(pages: tuple[PageReading, ...]) -> dict[str, Obstruction]:
+    affected = [
+        (name, status)
+        for page in pages
+        if page.document_type in {"passport", "unreadable"}
+        for name, status in page.visibility.items()
+    ]
+    # Keep a covered field blank even if another page supplies a candidate value.
+    return dict(sorted(affected, key=lambda entry: entry[1] == "covered"))
+
+
 def field_evidence(
     pages: list[PageReading], printed: PrintedFields, today: date
 ) -> dict[str, object]:
     """What staff can trust, per field: does it match the machine-readable lines? Marked
     "passed" when their check digits pass, "unverified" when the lines could only be
     made out loosely. Plus the AI's own confidence. Evidence only; never decides."""
-    lines = [page.mrz for page in pages if page.mrz]
+    visibility = field_visibility(tuple(pages))
+    lines = [page.mrz for page in pages if page.mrz and "mrz" not in visibility]
     mrz = next((m for m in (read_td3(ls, today) for ls in lines) if m), None)
     status: MrzStatus = "passed"
     if mrz is None:
@@ -274,11 +342,17 @@ def field_evidence(
         "verified": {
             name: mrz is not None and name in mrz.verified for name in EVIDENCE_FIELDS
         },
-        "mrz_values": _mrz_values(mrz),
+        "mrz_values": {
+            name: value
+            for name, value in _mrz_values(mrz).items()
+            if name not in visibility
+        },
         "check_failed": {
             name: mrz is not None and name in mrz.failed for name in CORRECTION_LABELS
         },
-        "confidence": confidence,
+        "confidence": {
+            name: level for name, level in confidence.items() if name not in visibility
+        },
     }
 
 
